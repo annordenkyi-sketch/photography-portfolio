@@ -5,6 +5,9 @@ import SlotSettingsModal from '../../components/admin/SlotSettingsModal.jsx'
 import BookingDetailModal from '../../components/admin/BookingDetailModal.jsx'
 import AddBookingModal from '../../components/admin/AddBookingModal.jsx'
 import * as slotsService from '../../services/slotsService.js'
+import { useDemoVersion } from '../../services/demoStorage.js'
+import useToast from '../../components/admin/useToast.jsx'
+import useConfirm from '../../components/admin/useConfirm.jsx'
 
 function formatHuman(iso) {
   return new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', {
@@ -26,12 +29,14 @@ export default function AdminCalendar() {
   const [showSettings, setShowSettings] = useState(false)
   const [addDefaultDate, setAddDefaultDate] = useState(null)
   const [selectedBookingId, setSelectedBookingId] = useState(null)
-  const [version, setVersion] = useState(0)
-  const [toast, setToast] = useState('')
+  const [toast, showToast] = useToast()
+  const [confirmDialog, confirm] = useConfirm()
+  // Changes whenever bookings, blocks or slot settings change (anywhere).
+  const version = useDemoVersion()
 
-  // The month calendar uses `version` as a cache-buster so edits re-render
   const dateMeta = useMemo(() => {
     return (iso) => {
+      if (slotsService.isPastDate(iso)) return { status: 'past', label: '' }
       const avail = slotsService.getDayAvailability(iso)
       if (avail.kind === 'offday') {
         return { status: 'offday', label: 'Off', disabled: false }
@@ -61,19 +66,20 @@ export default function AdminCalendar() {
     [selectedDate, version],
   )
 
-  function showToast(msg) {
-    setToast(msg)
-    window.clearTimeout(showToast._t)
-    showToast._t = window.setTimeout(() => setToast(''), 3500)
-  }
+  const selectedIsPast = slotsService.isPastDate(selectedDate)
 
   function handleChanged(message) {
-    setVersion((v) => v + 1)
     showToast(message)
   }
 
-  function handleBlockDay() {
-    if (!window.confirm(`Block ${formatHuman(selectedDate)} completely? Clients won't be able to pick this day.`)) return
+  async function handleBlockDay() {
+    const ok = await confirm({
+      title: `Block ${formatHuman(selectedDate)}?`,
+      message: 'Clients won’t be able to pick this day. You can unblock it any time.',
+      confirmLabel: 'Block day',
+      danger: true,
+    })
+    if (!ok) return
     slotsService.blockDay(selectedDate)
     handleChanged(`Blocked ${formatHuman(selectedDate)}.`)
   }
@@ -120,9 +126,9 @@ export default function AdminCalendar() {
           <p>Slot availability across the studio's working days.</p>
         </div>
         <div className="admin-calendar-controls">
-          <div className="admin-view-toggle" role="tablist" aria-label="Calendar view">
-            <button type="button" className={view === 'month' ? 'is-active' : ''} onClick={() => setView('month')}>Month</button>
-            <button type="button" className={view === 'week' ? 'is-active' : ''} onClick={() => setView('week')}>Week</button>
+          <div className="admin-view-toggle" role="group" aria-label="Calendar view">
+            <button type="button" className={view === 'month' ? 'is-active' : ''} aria-pressed={view === 'month'} onClick={() => setView('month')}>Month</button>
+            <button type="button" className={view === 'week' ? 'is-active' : ''} aria-pressed={view === 'week'} onClick={() => setView('week')}>Week</button>
           </div>
           <button type="button" className="btn btn-secondary" onClick={() => setShowSettings(true)}>
             Slot settings
@@ -173,14 +179,15 @@ export default function AdminCalendar() {
           <header className="admin-day-panel-header">
             <h2>{formatHuman(selectedDate)}</h2>
             <p className="muted">
-              {dayAvail.kind === 'offday' ? 'Studio is closed on this weekday.' :
+              {selectedIsPast ? 'This date has passed.' :
+                dayAvail.kind === 'offday' ? 'Studio is closed on this weekday.' :
                 dayAvail.kind === 'blocked' ? 'This date is blocked.' :
                 dayAvail.kind === 'full' ? 'No slots left.' :
                 `${dayAvail.available} of ${dayAvail.total} slots available`}
             </p>
           </header>
 
-          <div className="admin-day-panel-actions">
+          {!selectedIsPast && <div className="admin-day-panel-actions">
             {slotsService.isDayBlocked(selectedDate) ? (
               <button type="button" className="btn btn-secondary" onClick={handleUnblockDay}>
                 Unblock day
@@ -200,7 +207,7 @@ export default function AdminCalendar() {
                 + Add booking
               </button>
             )}
-          </div>
+          </div>}
 
           {dayAvail.kind !== 'offday' && (
             <ul className="admin-slot-list">
@@ -227,7 +234,7 @@ export default function AdminCalendar() {
                         <button type="button" className="admin-slot-link" onClick={() => setSelectedBookingId(booking.id)}>
                           Open
                         </button>
-                      ) : status === 'available' ? (
+                      ) : selectedIsPast ? null : status === 'available' ? (
                         <button type="button" className="admin-slot-link" onClick={() => handleToggleSlot(slot.id, status)}>
                           Block slot
                         </button>
@@ -265,11 +272,8 @@ export default function AdminCalendar() {
         />
       )}
 
-      {toast && (
-        <div className="admin-toast" role="status" aria-live="polite">
-          {toast}
-        </div>
-      )}
+      {confirmDialog}
+      {toast}
     </div>
   )
 }

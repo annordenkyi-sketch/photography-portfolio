@@ -10,14 +10,14 @@ import { realContact } from '../services/studioProfileService.js'
 export default function PublicFooter() {
   const profile = useStudioProfile()
   const studioName = profile.name || '[STUDIO NAME]'
-  // Placeholder phone/email stay hidden until real ones are saved in
-  // Admin → Settings (realContact).
-  const { phone, email } = realContact(profile)
+  // Contact details to show (realContact): the phone always, the email
+  // only once a real one is set, WhatsApp only when a number is set.
+  const { phone, email, whatsapp } = realContact(profile)
   const [emailUser, emailDomain] = email.split('@')
 
   const igHandle = stripAt(profile.instagram)
   const tiktokHandle = stripAt(profile.tiktok)
-  const waDigits = phone.replace(/[^\d]/g, '')
+  const waDigits = whatsapp.replace(/[^\d]/g, '')
   const socials = [
     igHandle && { label: 'Instagram', href: `https://instagram.com/${igHandle}`, Icon: InstagramIcon },
     tiktokHandle && { label: 'TikTok', href: `https://tiktok.com/@${tiktokHandle}`, Icon: TikTokIcon },

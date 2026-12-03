@@ -1,24 +1,11 @@
-import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import * as bookingsService from '../../services/bookingsService.js'
 import * as paymentsService from '../../services/paymentsService.js'
+import { useDemoData } from '../../services/demoStorage.js'
 import { PaymentStatusBadge } from '../../components/admin/StatusBadge.jsx'
 import DashboardWelcome from '../../components/admin/DashboardWelcome.jsx'
-
-const CURRENCY = new Intl.NumberFormat('en-GH', {
-  minimumFractionDigits: 0,
-  maximumFractionDigits: 0,
-})
-
-function formatCedis(n) {
-  return `₵${CURRENCY.format(n)}`
-}
-
-function startOfDay(d) {
-  const x = new Date(d)
-  x.setHours(0, 0, 0, 0)
-  return x
-}
+import StatCard from '../../components/admin/StatCard.jsx'
+import { formatCedis, METHOD_LABEL, startOfDay, fromIsoDate } from '../../utils/adminFormat.js'
 
 function sameYmd(a, b) {
   return (
@@ -28,15 +15,9 @@ function sameYmd(a, b) {
   )
 }
 
-const METHOD_LABEL = {
-  momo: 'MoMo',
-  card: 'Card',
-  cash: 'Cash',
-  bank: 'Bank transfer',
-}
-
 export default function AdminDashboard() {
-  const stats = useMemo(() => {
+  // Re-read whenever bookings or payments change.
+  const stats = useDemoData(() => {
     const bookings = bookingsService.getAll()
     const payments = paymentsService.getAll()
     const today = startOfDay(new Date())
@@ -56,27 +37,16 @@ export default function AdminDashboard() {
       })
       .reduce((sum, p) => sum + p.amount, 0)
 
-    // Outstanding across active (not cancelled/rejected) bookings
-    const paidByBooking = payments.reduce((acc, p) => {
-      if (p.status === 'paid' || p.status === 'deposit_paid') {
-        acc[p.bookingId] = (acc[p.bookingId] || 0) + p.amount
-      }
-      return acc
-    }, {})
-    const outstanding = bookings.reduce((sum, b) => {
-      if (b.status === 'cancelled' || b.status === 'rejected') return sum
-      const paid = paidByBooking[b.id] || 0
-      return sum + Math.max(0, b.totalAmount - paid)
-    }, 0)
+    const isShoot = (b) => b.status === 'confirmed' || b.status === 'completed'
 
     const todayShoots = bookings
-      .filter((b) => (b.status === 'confirmed' || b.status === 'completed') && sameYmd(new Date(b.date), today))
+      .filter((b) => isShoot(b) && sameYmd(fromIsoDate(b.date), today))
       .sort((a, b) => a.time.localeCompare(b.time))
 
     const thisWeekShoots = bookings
       .filter((b) => {
-        if (b.status !== 'confirmed' && b.status !== 'completed') return false
-        const d = startOfDay(new Date(b.date))
+        if (!isShoot(b)) return false
+        const d = fromIsoDate(b.date)
         return d > today && d < weekEnd
       })
       .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))
@@ -85,18 +55,17 @@ export default function AdminDashboard() {
       .sort((a, b) => b.date.localeCompare(a.date))
       .slice(0, 5)
 
-    const bookingById = Object.fromEntries(bookings.map((b) => [b.id, b]))
-
     return {
       pendingCount: pending.length,
       monthIncome,
-      outstanding,
+      // Owed on confirmed/completed bookings (not on pending requests).
+      outstanding: paymentsService.getOutstandingTotal(),
       todayShoots,
       thisWeekShoots,
       recentPayments,
-      bookingById,
+      bookingById: Object.fromEntries(bookings.map((b) => [b.id, b])),
     }
-  }, [])
+  })
 
   return (
     <div className="admin-dashboard">
@@ -109,7 +78,7 @@ export default function AdminDashboard() {
       </section>
 
       <section className="dash-actions" aria-label="Quick actions">
-        <Link to="/admin/bookings" className="btn btn-primary">Review pending bookings</Link>
+        <Link to="/admin/bookings?status=pending" className="btn btn-primary">Review pending bookings</Link>
         <Link to="/admin/portfolio" className="btn btn-secondary">Upload photos</Link>
       </section>
 
@@ -165,15 +134,6 @@ export default function AdminDashboard() {
   )
 }
 
-function StatCard({ label, value, tone }) {
-  return (
-    <article className={`stat-card stat-card--${tone}`}>
-      <p className="stat-card-label">{label}</p>
-      <p className="stat-card-value">{value}</p>
-    </article>
-  )
-}
-
 function ShootsColumn({ title, shoots, emptyLabel }) {
   return (
     <div className="shoots-column">
@@ -187,7 +147,7 @@ function ShootsColumn({ title, shoots, emptyLabel }) {
               <div className="shoot-row">
                 <strong>{b.clientName}</strong>
                 <span className="shoot-time">
-                  {new Date(b.date).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}
+                  {fromIsoDate(b.date).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}
                   {' · '}
                   {b.time}
                 </span>
@@ -203,4 +163,3 @@ function ShootsColumn({ title, shoots, emptyLabel }) {
     </div>
   )
 }
-

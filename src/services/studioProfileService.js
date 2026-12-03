@@ -11,13 +11,21 @@ export const DEFAULT_PROFILE = {
   name: 'Perry Studios',
   tagline: 'Weddings · Portraits · Events · Landscapes',
   email: 'hello@perrystudios.com',
+  // DEMO placeholder, shown on the site on purpose (the site is a demo).
+  // Deliberately all zeros so it can't ring a real person. Replace with the
+  // studio's real number before launch.
   phone: '+233 20 000 0000',
+  // WhatsApp number for the "WhatsApp" links; empty = no WhatsApp link.
+  whatsapp: '',
   address: 'Accra, Ghana',
   website: 'perrystudios.com',
-  instagram: '@perry.studios',
-  facebook: 'perrystudios',
-  tiktok: '@perry.studios',
-  youtube: '@perrystudios',
+  // Social handles: empty until the studio's real ones are known, so no
+  // link sends visitors to an account that may belong to someone else.
+  // Links appear automatically once a handle is filled in.
+  instagram: '',
+  facebook: '',
+  tiktok: '',
+  youtube: '',
 }
 
 export function getProfile() {
@@ -42,13 +50,16 @@ export function reset() {
 
 export const CHANGED_EVENT_NAME = CHANGED_EVENT
 
-// The built-in phone and email are placeholders. Public pages show a
-// contact detail only once a real one is saved in Admin → Settings, so a
-// placeholder is never presented as real.
+// The contact details the public pages show.
+// - phone: always shown (for the demo this is the placeholder above).
+// - email: the built-in address is a placeholder on a domain the studio
+//   may not own, so it stays hidden until a real one is set.
+// - whatsapp: shown only when set (WhatsApp links use this, never the phone).
 export function realContact(profile) {
   const p = profile || {}
   return {
-    phone: p.phone && p.phone !== DEFAULT_PROFILE.phone ? p.phone : '',
+    phone: p.phone || '',
     email: p.email && p.email !== DEFAULT_PROFILE.email ? p.email : '',
+    whatsapp: p.whatsapp || '',
   }
 }

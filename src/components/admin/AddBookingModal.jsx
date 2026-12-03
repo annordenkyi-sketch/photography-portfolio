@@ -30,7 +30,8 @@ export default function AddBookingModal({ onClose, onCreated, defaultDate }) {
   const slotsNeeded = form.package ? slotsService.getPackageSlotCount(form.package) : 1
 
   const dateMeta = useMemo(() => {
-    return (iso, d) => {
+    return (iso) => {
+      if (slotsService.isPastDate(iso)) return { status: 'past', label: '', disabled: true }
       const avail = slotsService.getDayAvailability(iso)
       if (avail.kind === 'offday') return { status: 'offday', label: 'Off', disabled: true }
       if (avail.kind === 'blocked') return { status: 'blocked', label: 'Blocked', disabled: true }
@@ -62,6 +63,7 @@ export default function AddBookingModal({ onClose, onCreated, defaultDate }) {
     const errs = {}
     if (!form.clientName.trim()) errs.clientName = 'Client name is required.'
     if (!form.phone.trim()) errs.phone = 'Phone number is required.'
+    else if (!/^\+?\d[\d\s()-]{7,}$/.test(form.phone.trim())) errs.phone = 'Enter a valid number with country code, e.g. +233 24 123 4567.'
     if (!form.package) errs.package = 'Pick a package.'
     if (!date) errs.date = 'Pick a date.'
     if (!slotIds.length) errs.slot = 'Pick an available slot.'

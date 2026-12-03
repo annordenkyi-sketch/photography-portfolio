@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useStudioProfile } from '../hooks/useStudioProfile.js'
+import ThemeToggle from './ThemeToggle.jsx'
 
-// Top menu for the dark public pages (Home, Portfolio, Packages, Contact).
-// It sits over the page hero.
+// Top menu for the public pages (Home, Portfolio, Packages, Contact), with
+// the light / dark switch. Over a hero photo it keeps white text on a dark
+// pill in both themes; as a band or a solid bar it follows the theme.
 // - Wider screens: the four links sit beside the studio name.
 // - Phones (≤760px): a ≡ menu button (rounded square, light outline) opens
 //   a panel with the four links. It closes on a link tap, a tap outside,
@@ -12,7 +14,9 @@ import { useStudioProfile } from '../hooks/useStudioProfile.js'
 // - `overHero` + `heroRef` (Contact page only): fixed to the top; fully
 //   transparent with white text over the hero, then it fades into a solid
 //   dark bar (white text) once the hero has scrolled out from under it.
-export default function PublicNav({ band = false, overHero = false, heroRef = null }) {
+// - `forceSolid` (Contact page): show the solid bar regardless of scroll,
+//   e.g. while the contact form is open over the hero.
+export default function PublicNav({ band = false, overHero = false, heroRef = null, forceSolid = false }) {
   const profile = useStudioProfile()
   const { pathname } = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -62,7 +66,7 @@ export default function PublicNav({ band = false, overHero = false, heroRef = nu
     'xoon-nav',
     band && 'xoon-nav--band',
     overHero && 'xoon-nav--over',
-    overHero && solid && 'is-solid',
+    overHero && (solid || forceSolid) && 'is-solid',
     menuOpen && 'is-menu-open',
   ].filter(Boolean).join(' ')
 
@@ -97,6 +101,9 @@ export default function PublicNav({ band = false, overHero = false, heroRef = nu
         <li><NavLink to="/packages" className={navClass} onClick={close}>Packages</NavLink></li>
         <li><NavLink to="/contact" className={navClass} onClick={close}>Contact</NavLink></li>
       </ul>
+      {/* Light / dark switch: after the links on wide screens, beside the
+          menu button on phones (order set in CSS). */}
+      <ThemeToggle className="xoon-theme-toggle" />
     </nav>
   )
 }

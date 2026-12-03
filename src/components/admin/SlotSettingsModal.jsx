@@ -7,7 +7,6 @@ const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 export default function SlotSettingsModal({ onClose, onChanged }) {
   const current = slotsService.getSettings()
   const [workingDays, setWorkingDays] = useState(current.workingDays)
-  const [maxPerSlot, setMaxPerSlot] = useState(current.maxBookingsPerSlot)
 
   function toggleDay(day) {
     setWorkingDays((wd) => (wd.includes(day) ? wd.filter((d) => d !== day) : [...wd, day].sort()))
@@ -15,10 +14,7 @@ export default function SlotSettingsModal({ onClose, onChanged }) {
 
   function handleSave(e) {
     e.preventDefault()
-    slotsService.updateSettings({
-      workingDays,
-      maxBookingsPerSlot: Math.max(1, Number(maxPerSlot) || 1),
-    })
+    slotsService.updateSettings({ workingDays })
     onChanged('Slot settings updated.')
     onClose()
   }
@@ -74,20 +70,6 @@ export default function SlotSettingsModal({ onClose, onChanged }) {
                 </li>
               ))}
             </ul>
-          </section>
-
-          <section>
-            <div className="form-field">
-              <label htmlFor="max-per-slot">Max bookings per slot</label>
-              <input
-                type="number"
-                id="max-per-slot"
-                min="1"
-                max="5"
-                value={maxPerSlot}
-                onChange={(e) => setMaxPerSlot(e.target.value)}
-              />
-            </div>
           </section>
 
           <div className="admin-modal-actions">

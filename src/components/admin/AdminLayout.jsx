@@ -6,6 +6,9 @@ import * as bookingsService from '../../services/bookingsService.js'
 import * as studioProfile from '../../services/studioProfileService.js'
 import NotificationBellDropdown from './NotificationBellDropdown.jsx'
 import NotificationToastHost from './NotificationToastHost.jsx'
+import { toIsoDate } from './MonthCalendar.jsx'
+import { useDemoData, STORAGE_ERROR_EVENT } from '../../services/demoStorage.js'
+import ThemeToggle from '../ThemeToggle.jsx'
 
 /* --- Grouped navigation ------------------------------------------------- */
 const NAV_SECTIONS = [
@@ -29,21 +32,35 @@ const PAGE_TITLES = {
   '/admin/settings': 'Settings',
 }
 
-function startOfDay(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); return x }
-function toIsoDate(d) { return d.toISOString().split('T')[0] }
 
 export default function AdminLayout() {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
   const [bellOpen, setBellOpen] = useState(false)
   const [search, setSearch] = useState('')
-  const [tick, setTick] = useState(0) // bumps whenever notifications change
+  const [storageFull, setStorageFull] = useState(false)
   const [profile, setProfile] = useState(() => studioProfile.getProfile())
   const profileRef = useRef(null)
   const location = useLocation()
   const navigate = useNavigate()
 
-  const pageTitle = PAGE_TITLES[location.pathname] || 'Admin'
+  // Browser tab title. Nested pages (e.g. /admin/portfolio/website-images)
+  // take their section's title. (Each page shows its own heading.)
+  const pageTitle = PAGE_TITLES[location.pathname]
+    || Object.entries(PAGE_TITLES).find(([path]) => location.pathname.startsWith(`${path}/`))?.[1]
+    || 'Admin'
+  useEffect(() => {
+    const prev = document.title
+    document.title = `${pageTitle} · ${profile.name} admin`
+    return () => { document.title = prev }
+  }, [pageTitle, profile.name])
+
+  // The browser refused to save (storage full / private mode): say so.
+  useEffect(() => {
+    const onError = () => setStorageFull(true)
+    window.addEventListener(STORAGE_ERROR_EVENT, onError)
+    return () => window.removeEventListener(STORAGE_ERROR_EVENT, onError)
+  }, [])
 
   // Keep sidebar brand in sync when the studio name is edited in Settings
   useEffect(() => {
@@ -61,7 +78,7 @@ export default function AdminLayout() {
   useEffect(() => {
     try {
       const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1)
-      const tomorrowIso = toIsoDate(startOfDay(tomorrow))
+      const tomorrowIso = toIsoDate(tomorrow) // local date, not UTC
       const bookings = bookingsService.getAll()
         .filter((b) => b.date === tomorrowIso && b.status === 'confirmed')
       const existing = notificationsService.getAll()
@@ -103,22 +120,9 @@ export default function AdminLayout() {
     }
   }, [profileOpen])
 
-  // Re-render whenever a notification is added anywhere (so the bell count
-  // + dropdown stay in sync without manual refresh).
-  useEffect(() => {
-    function onChange() { setTick((t) => t + 1) }
-    window.addEventListener(notificationsService.ADD_EVENT_NAME, onChange)
-    window.addEventListener('storage', onChange)
-    return () => {
-      window.removeEventListener(notificationsService.ADD_EVENT_NAME, onChange)
-      window.removeEventListener('storage', onChange)
-    }
-  }, [])
-
   function openNotification(n) {
     notificationsService.markRead(n.id)
     setBellOpen(false)
-    setTick((t) => t + 1)
     if (n.targetType === 'booking' && n.targetId) {
       navigate(`/admin/bookings?open=${n.targetId}`)
     } else if (n.targetType === 'payment' && n.targetId) {
@@ -130,7 +134,13 @@ export default function AdminLayout() {
 
   function markAllRead() {
     notificationsService.markAllRead()
-    setTick((t) => t + 1)
+  }
+
+  // Top-bar search: show matching bookings (name or phone).
+  function handleSearch(e) {
+    e.preventDefault()
+    const q = search.trim()
+    navigate(q ? `/admin/bookings?q=${encodeURIComponent(q)}` : '/admin/bookings')
   }
 
   function handleLogout() {
@@ -140,9 +150,8 @@ export default function AdminLayout() {
 
   const creds = getCredentials()
   const initial = (creds.email || '?').charAt(0).toUpperCase()
-  const notifications = (() => {
-    try { return notificationsService.getAll() } catch { return [] }
-  })()
+  // The bell's list and count stay current as notifications change anywhere.
+  const notifications = useDemoData(() => notificationsService.getAll())
   const unreadCount = notifications.filter((n) => !n.readAt).length
 
   return (
@@ -152,6 +161,9 @@ export default function AdminLayout() {
           <Link to="/admin/dashboard" className="admin-brand-link">
             <span className="admin-brand-eyebrow">{profile.name}</span>
             <span className="admin-brand-title">Admin</span>
+          </Link>
+          <Link to="/admin/settings#demo-data" className="admin-demo-note">
+            Demo · data stays in this browser
           </Link>
         </div>
         <nav className="admin-sidebar-nav" aria-label="Admin sections">
@@ -193,10 +205,9 @@ export default function AdminLayout() {
           >
             <HamburgerIcon />
           </button>
-          <h1 className="admin-topbar-title">{pageTitle}</h1>
           <form
             className="admin-topbar-search"
-            onSubmit={(e) => e.preventDefault()}
+            onSubmit={handleSearch}
             role="search"
           >
             <SearchIcon />
@@ -204,10 +215,12 @@ export default function AdminLayout() {
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search bookings, clients…"
-              aria-label="Search bookings, clients"
+              placeholder="Search bookings by name or phone…"
+              aria-label="Search bookings by client name or phone"
             />
           </form>
+
+          <ThemeToggle className="admin-topbar-icon-btn admin-theme-toggle" />
 
           <div className="admin-bell-wrap">
             <button
@@ -266,6 +279,15 @@ export default function AdminLayout() {
           </div>
         </header>
         <section className="admin-content">
+          {storageFull && (
+            <div className="admin-storage-alert" role="alert">
+              <p>
+                Your browser&rsquo;s storage is full, so the last change wasn&rsquo;t saved.
+                Delete a few uploaded photos, or reset the demo data in Settings.
+              </p>
+              <button type="button" className="btn btn-secondary" onClick={() => setStorageFull(false)}>Dismiss</button>
+            </div>
+          )}
           <Outlet />
         </section>
       </div>

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Forms</title>
+  </head>
+  <body>
+    <!--
+      Netlify Forms blueprints (not a page anyone visits).
+
+      The site's real forms are drawn by JavaScript, so Netlify can't see
+      them when it builds the site. These hidden copies tell Netlify which
+      forms exist and which fields each one has; every field the site sends
+      must be listed here, or Netlify drops it.
+
+      The site sends submissions to THIS file's path (/netlify-forms.html):
+      Netlify only records submissions sent to a static page with no
+      redirect, and "/" redirects to /home.
+
+      "bot-field" is a honeypot: people never see or fill it, spam bots
+      often do, and Netlify discards those submissions.
+
+      Used by src/services/netlifyForms.js (contact = Contact page form,
+      booking = booking dialog on the Packages page).
+    -->
+    <form name="contact" data-netlify="true" netlify-honeypot="bot-field" hidden>
+      <input name="bot-field" />
+      <input name="name" />
+      <input name="phone" />
+      <input name="email" />
+      <input name="shootType" />
+      <input name="preferredDate" />
+      <input name="location" />
+      <textarea name="message"></textarea>
+    </form>
+
+    <form name="booking" data-netlify="true" netlify-honeypot="bot-field" hidden>
+      <input name="bot-field" />
+      <input name="package" />
+      <input name="price" />
+      <input name="deposit" />
+      <input name="date" />
+      <input name="time" />
+      <input name="region" />
+      <input name="town" />
+      <input name="name" />
+      <input name="phone" />
+      <input name="email" />
+      <textarea name="notes"></textarea>
+    </form>
+  </body>
+</html>

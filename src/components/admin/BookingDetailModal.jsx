@@ -6,24 +6,14 @@ import * as bookingsService from '../../services/bookingsService.js'
 import * as paymentsService from '../../services/paymentsService.js'
 import * as slotsService from '../../services/slotsService.js'
 import * as notificationsService from '../../services/notificationsService.js'
+import { formatCedis, METHOD_LABEL, fromIsoDate } from '../../utils/adminFormat.js'
 
 function shortDate(iso) {
-  return new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
-}
-
-const METHOD_LABEL = {
-  momo: 'MoMo',
-  card: 'Card',
-  cash: 'Cash',
-  bank: 'Bank transfer',
-}
-
-function formatCedis(n) {
-  return `₵${n.toLocaleString('en-GH')}`
+  return fromIsoDate(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 }
 
 function formatDate(iso) {
-  return new Date(iso).toLocaleDateString('en-GB', {
+  return fromIsoDate(iso).toLocaleDateString('en-GB', {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
@@ -51,34 +41,31 @@ export default function BookingDetailModal({ id, onClose, onChanged }) {
   const [rejectReason, setRejectReason] = useState('')
   const [newDate, setNewDate] = useState(booking?.date || '')
   const [newSlotIds, setNewSlotIds] = useState([])
+  const [clashMessage, setClashMessage] = useState('')
   const [monthView, setMonthView] = useState(() => {
     const base = booking?.date ? new Date(booking.date + 'T00:00:00') : new Date()
     return { month: base.getMonth(), year: base.getFullYear() }
   })
 
   const slotsNeeded = booking ? slotsService.getPackageSlotCount(booking.package) : 1
+  // While rescheduling, this booking's own slots count as free (it can move
+  // to another time on the same day, or keep its slot on a new date's run).
   const rescheduleRuns = useMemo(() => {
     if (!newDate || !booking) return []
-    // When looking at the SAME date as current booking, the current slots show
-    // as "pending/booked" against themselves. Temporarily free them in the lookup.
-    return slotsService.getAvailableRuns(newDate, slotsNeeded).filter((run) => {
-      if (newDate !== booking.date) return true
-      // Allow the booking to pick its own current slots back
-      return true
-    })
-  }, [newDate, slotsNeeded, booking])
+    return slotsService.getAvailableRuns(newDate, slotsNeeded, { ignoreBookingId: id })
+  }, [newDate, slotsNeeded, booking, id])
 
   const rescheduleDateMeta = useMemo(() => {
     return (iso) => {
-      const avail = slotsService.getDayAvailability(iso)
+      if (slotsService.isPastDate(iso)) return { status: 'past', label: '', disabled: true }
+      const avail = slotsService.getDayAvailability(iso, { ignoreBookingId: id })
       if (avail.kind === 'offday') return { status: 'offday', label: 'Off', disabled: true }
       if (avail.kind === 'blocked') return { status: 'blocked', label: 'Blocked', disabled: true }
-      // On the booking's current date, free its own slots conceptually
-      const canFit = slotsService.getAvailableRuns(iso, slotsNeeded).length > 0 || iso === booking?.date
+      const canFit = slotsService.getAvailableRuns(iso, slotsNeeded, { ignoreBookingId: id }).length > 0
       if (!canFit) return { status: 'full', label: 'Full', disabled: true }
       return { status: avail.kind, label: `${avail.available}/${avail.total}` }
     }
-  }, [slotsNeeded, booking])
+  }, [slotsNeeded, id])
 
   if (!booking) {
     return (
@@ -111,6 +98,12 @@ export default function BookingDetailModal({ id, onClose, onChanged }) {
   }
 
   function handleAccept() {
+    // Don't double-book: another confirmed booking may already hold the slot.
+    const clashes = slotsService.findClashes(booking)
+    if (clashes.length) {
+      setClashMessage(`${clashes[0].clientName}'s confirmed booking already holds this time. Reschedule this request to a free slot, or reject it.`)
+      return
+    }
     bookingsService.update(id, { status: 'confirmed' })
     finish(`Accepted ${booking.clientName}'s booking.`)
   }
@@ -140,7 +133,7 @@ export default function BookingDetailModal({ id, onClose, onChanged }) {
     try {
       notificationsService.add({
         type: 'booking_cancelled',
-        message: `${booking.clientName} cancelled their ${booking.package} shoot on ${shortDate(booking.date)}`,
+        message: `${booking.clientName}'s ${booking.package} shoot on ${shortDate(booking.date)} was cancelled`,
         targetType: 'booking',
         targetId: booking.id,
       })
@@ -248,6 +241,7 @@ export default function BookingDetailModal({ id, onClose, onChanged }) {
               </section>
             </div>
 
+            {clashMessage && <p className="form-error booking-clash" role="alert">{clashMessage}</p>}
             <footer className="admin-modal-actions">
               {canAccept && (
                 <button type="button" className="btn btn-primary" onClick={handleAccept}>
@@ -285,7 +279,7 @@ export default function BookingDetailModal({ id, onClose, onChanged }) {
           <form className="booking-action-form" onSubmit={handleReject}>
             <h3>Reject booking</h3>
             <p className="muted">
-              The client will be notified. Please add a short reason so they understand why.
+              Add a short reason. It&rsquo;s saved on the booking so you can share it with the client.
             </p>
             <div className="form-field">
               <label htmlFor="reject-reason">Reason *</label>
@@ -366,8 +360,8 @@ export default function BookingDetailModal({ id, onClose, onChanged }) {
           <div className="booking-action-form">
             <h3>Cancel this booking?</h3>
             <p>
-              This will mark <strong>{booking.clientName}</strong>'s booking as cancelled. The
-              client will be notified.
+              This marks <strong>{booking.clientName}</strong>&rsquo;s booking as cancelled and
+              frees its time slots. Let the client know yourself; the demo doesn&rsquo;t send messages.
             </p>
             <div className="admin-modal-actions">
               <button type="button" className="btn btn-secondary" onClick={() => setAction(null)}>

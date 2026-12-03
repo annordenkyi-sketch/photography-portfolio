@@ -1,23 +1,35 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { login } from '../../services/authService.js'
+import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { isAuthenticated, login } from '../../services/authService.js'
 import * as studioProfile from '../../services/studioProfileService.js'
-import PhotoSlideshow from '../../components/admin/PhotoSlideshow.jsx'
-import { LOGIN_SLIDESHOW } from '../../data/adminImagery.js'
+import { LOGIN_IMAGE } from '../../data/adminImagery.js'
+
+// Where to go after logging in: the admin page the visitor was trying to
+// open (passed by ProtectedRoute), otherwise the Dashboard.
+function destination(state) {
+  const from = state?.from
+  return typeof from === 'string' && from.startsWith('/admin/') && !from.startsWith('/admin/login')
+    ? from
+    : '/admin/dashboard'
+}
 
 export default function AdminLogin() {
   const navigate = useNavigate()
+  const location = useLocation()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const profile = studioProfile.getProfile()
+
+  // Already logged in: skip the form.
+  if (isAuthenticated()) return <Navigate to={destination(location.state)} replace />
 
   function handleSubmit(e) {
     e.preventDefault()
     setError('')
     const ok = login(email, password)
     if (ok) {
-      navigate('/admin/bookings', { replace: true })
+      navigate(destination(location.state), { replace: true })
       return
     }
     setError('Invalid email or password')
@@ -26,7 +38,16 @@ export default function AdminLogin() {
   return (
     <main className="admin-shell admin-login-page">
       <section className="admin-login-media">
-        <PhotoSlideshow images={LOGIN_SLIDESHOW} />
+        <div className="photo-slideshow" aria-hidden="true">
+          <img
+            src={LOGIN_IMAGE.src}
+            alt=""
+            width="1920"
+            height="1080"
+            fetchPriority="high"
+            className="photo-slide is-active"
+          />
+        </div>
         <div className="admin-login-media-scrim" aria-hidden="true" />
         <div className="admin-login-media-copy">
           <p className="admin-login-media-eyebrow">{profile.name}</p>
@@ -84,10 +105,6 @@ export default function AdminLogin() {
               Log in
             </button>
           </form>
-
-          <p className="admin-login-demo-hint">
-            Demo: <span>demo@studio.com</span> &nbsp;·&nbsp; <span>demo1234</span>
-          </p>
         </div>
       </section>
     </main>

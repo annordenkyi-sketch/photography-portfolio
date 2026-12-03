@@ -32,3 +32,18 @@ export function normalizeSlug(input) {
   if (!s) return 'all'
   return PORTFOLIO_CATEGORIES.find((c) => c.slug === s)?.slug || 'all'
 }
+
+// Category slug for a photo's stored category name, tolerant of case,
+// spacing and plurals ("Events", " landscape ", "PORTRAITS" all match), so a
+// photo saved with a slightly different spelling still shows in its
+// category. null when it matches no category.
+export function categorySlugOf(name) {
+  const n = String(name || '').trim().toLowerCase().replace(/\s+/g, ' ')
+  if (!n) return null
+  const single = n.replace(/(?<=[a-z])s$/, '')
+  const found = CONTENT_CATEGORIES.find((c) => {
+    const label = c.label.toLowerCase()
+    return [c.slug, label].some((v) => v === n || v === single || `${v}s` === n)
+  })
+  return found ? found.slug : null
+}

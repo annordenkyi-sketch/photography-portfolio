@@ -10,7 +10,6 @@ const slotSettings = {
     { id: 'slot_3', label: '13:00 – 15:00', start: '13:00', end: '15:00' },
     { id: 'slot_4', label: '15:00 – 17:00', start: '15:00', end: '17:00' },
   ],
-  maxBookingsPerSlot: 1,
   packageSlots: {
     'Portrait session': 1,
     'Event coverage': 2,

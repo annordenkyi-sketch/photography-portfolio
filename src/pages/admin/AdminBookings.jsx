@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import * as bookingsService from '../../services/bookingsService.js'
+import { useDemoData } from '../../services/demoStorage.js'
 import { BookingStatusBadge } from '../../components/admin/StatusBadge.jsx'
 import BookingDetailModal from '../../components/admin/BookingDetailModal.jsx'
 import AddBookingModal from '../../components/admin/AddBookingModal.jsx'
+import useToast from '../../components/admin/useToast.jsx'
+import { fromIsoDate } from '../../utils/adminFormat.js'
 
 const DEFAULT_FILTER = {
   status: 'all',
@@ -11,83 +14,82 @@ const DEFAULT_FILTER = {
   dateTo: '',
   search: '',
 }
+const STATUSES = ['pending', 'confirmed', 'completed', 'cancelled', 'rejected']
 
 const PAGE_SIZE = 10
 
 function formatDate(iso) {
-  return new Date(iso).toLocaleDateString('en-GB', {
+  return fromIsoDate(iso).toLocaleDateString('en-GB', {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
   })
 }
 
+// Filters can arrive in the address: ?q=… (top search bar), ?status=pending
+// (Dashboard "Review pending bookings"), ?open=bk_… (a notification).
+function filterFromParams(params) {
+  const status = params.get('status')
+  return {
+    ...DEFAULT_FILTER,
+    search: params.get('q') || '',
+    status: STATUSES.includes(status) ? status : 'all',
+  }
+}
+
 export default function AdminBookings() {
-  // `version` increments after mutations to force a re-read from the service.
-  const [version, setVersion] = useState(0)
-  const [filter, setFilter] = useState(DEFAULT_FILTER)
-  const [page, setPage] = useState(1)
-  const [selectedId, setSelectedId] = useState(null)
-  const [showAdd, setShowAdd] = useState(false)
-  const [toast, setToast] = useState('')
   const [searchParams, setSearchParams] = useSearchParams()
+  const [filter, setFilter] = useState(() => filterFromParams(searchParams))
+  const [page, setPage] = useState(1)
+  const [selectedId, setSelectedId] = useState(() => searchParams.get('open'))
+  const [showAdd, setShowAdd] = useState(false)
+  const [toast, showToast] = useToast()
 
-  // Open detail if arriving with ?open=bk_xxx (e.g. from a notification click)
+  // A new top-bar search (or link) while already on this page.
+  const paramKey = searchParams.toString()
   useEffect(() => {
-    const open = searchParams.get('open')
-    if (open) {
-      setSelectedId(open)
-      setSearchParams({}, { replace: true })
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+    if (!paramKey) return
+    const params = new URLSearchParams(paramKey)
+    if (params.has('q') || params.has('status')) setFilter(filterFromParams(params))
+    if (params.get('open')) setSelectedId(params.get('open'))
+    // Keep the address clean once the filter is applied.
+    setSearchParams({}, { replace: true })
+  }, [paramKey, setSearchParams])
 
-  const bookings = useMemo(() => bookingsService.getAll(), [version])
+  // Re-reads whenever bookings change (here, in a modal, or another tab).
+  const bookings = useDemoData(() => bookingsService.getAll())
 
   const filtered = useMemo(() => {
     const q = filter.search.trim().toLowerCase()
+    const digits = q.replace(/\D/g, '')
     return bookings
       .filter((b) => {
         if (filter.status !== 'all' && b.status !== filter.status) return false
         if (filter.dateFrom && b.date < filter.dateFrom) return false
         if (filter.dateTo && b.date > filter.dateTo) return false
-        if (q && !b.clientName.toLowerCase().includes(q)) return false
+        if (q) {
+          const nameHit = b.clientName.toLowerCase().includes(q)
+          const phoneHit = digits.length >= 3 && b.phone.replace(/\D/g, '').includes(digits)
+          if (!nameHit && !phoneHit) return false
+        }
         return true
       })
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   }, [bookings, filter])
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
-  const pageItems = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
-
-  // Reset to page 1 whenever the filter set changes.
-  useEffect(() => {
-    setPage(1)
-  }, [filter])
-
-  // Clamp page when the result set shrinks (e.g. after deletion).
-  useEffect(() => {
-    if (page > totalPages) setPage(totalPages)
-  }, [totalPages, page])
+  const currentPage = Math.min(page, totalPages) // shrinks with the results
+  const pageItems = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
 
   function handleChange(e) {
     const { name, value } = e.target
     setFilter((f) => ({ ...f, [name]: value }))
+    setPage(1)
   }
 
   function resetFilters() {
     setFilter(DEFAULT_FILTER)
-  }
-
-  function showToast(message) {
-    setToast(message)
-    window.clearTimeout(showToast._t)
-    showToast._t = window.setTimeout(() => setToast(''), 3500)
-  }
-
-  function handleChanged(message) {
-    setVersion((v) => v + 1)
-    showToast(message)
+    setPage(1)
   }
 
   return (
@@ -98,7 +100,7 @@ export default function AdminBookings() {
           <p>
             {filtered.length === 0
               ? 'No bookings match'
-              : `Showing ${(page - 1) * PAGE_SIZE + 1}–${Math.min(page * PAGE_SIZE, filtered.length)} of ${filtered.length}`}
+              : `Showing ${(currentPage - 1) * PAGE_SIZE + 1}–${Math.min(currentPage * PAGE_SIZE, filtered.length)} of ${filtered.length}`}
             {filtered.length !== bookings.length ? ` (${bookings.length} total)` : ''}
           </p>
         </div>
@@ -109,14 +111,14 @@ export default function AdminBookings() {
 
       <section className="admin-filters" aria-label="Filter bookings">
         <div className="admin-filter-field">
-          <label htmlFor="filter-search">Search by name</label>
+          <label htmlFor="filter-search">Search</label>
           <input
             type="search"
             id="filter-search"
             name="search"
             value={filter.search}
             onChange={handleChange}
-            placeholder="Client name…"
+            placeholder="Client name or phone…"
           />
         </div>
         <div className="admin-filter-field">
@@ -224,19 +226,19 @@ export default function AdminBookings() {
               <button
                 type="button"
                 className="admin-pagination-btn"
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page === 1}
+                onClick={() => setPage(Math.max(1, currentPage - 1))}
+                disabled={currentPage === 1}
               >
                 ← Previous
               </button>
               <span className="admin-pagination-info">
-                Page {page} of {totalPages}
+                Page {currentPage} of {totalPages}
               </span>
               <button
                 type="button"
                 className="admin-pagination-btn"
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={page === totalPages}
+                onClick={() => setPage(Math.min(totalPages, currentPage + 1))}
+                disabled={currentPage === totalPages}
               >
                 Next →
               </button>
@@ -249,22 +251,18 @@ export default function AdminBookings() {
         <BookingDetailModal
           id={selectedId}
           onClose={() => setSelectedId(null)}
-          onChanged={handleChanged}
+          onChanged={showToast}
         />
       )}
 
       {showAdd && (
         <AddBookingModal
           onClose={() => setShowAdd(false)}
-          onCreated={handleChanged}
+          onCreated={showToast}
         />
       )}
 
-      {toast && (
-        <div className="admin-toast" role="status" aria-live="polite">
-          {toast}
-        </div>
-      )}
+      {toast}
     </div>
   )
 }

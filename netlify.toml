@@ -2,6 +2,18 @@
   command = "npm run build"
   publish = "dist"
 
+# Keep the demo admin area out of search results (also in robots.txt and a
+# robots meta tag set by src/AdminApp.jsx).
+[[headers]]
+  for = "/admin"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+
+[[headers]]
+  for = "/admin/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+
 # Permanent redirect from the old Cover splash URL to the Home page. Kept
 # as a 301 (not force=true because an explicit root URL is harmless, but
 # force=true guarantees the redirect even if a /index.html asset is ever
@@ -17,6 +29,13 @@
 [[redirects]]
   from = "/gallery"
   to = "/portfolio"
+  status = 301
+  force = true
+
+# The old /book page was replaced by booking from Packages.
+[[redirects]]
+  from = "/book"
+  to = "/packages"
   status = 301
   force = true
 

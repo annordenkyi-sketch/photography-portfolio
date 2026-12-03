@@ -1,32 +1,41 @@
 // =========================================================================
 // Bookings service — frontend-only prototype.
 //
-// Reads from the mock seed and overlays any user changes stored in
-// localStorage so demo state survives a page refresh. Replace the body of
-// each function with real API calls when a backend is wired up — the
-// public API (getAll/getById/update/add/remove/reset) stays the same.
+// Reads the sample bookings (built around today, src/mock/demoData.js) and
+// overlays any changes stored in localStorage so demo state survives a page
+// refresh. Sample records are rebuilt once a day (services/demoSeeds.js);
+// bookings added in the admin are kept. Replace the body of each function
+// with real API calls when a backend is wired up — the public API
+// (getAll/getById/update/add/reset) stays the same.
 // =========================================================================
-import seedBookings from '../mock/bookings.js'
+import { demoBookings as seedBookings } from '../mock/demoData.js'
 import { refreshOnce, refreshBookings } from './pricingRefresh.js'
+import { freshen, markFresh, isSeedId, overlaps } from './demoSeeds.js'
+import { readJSON, writeJSON, removeKey } from './demoStorage.js'
 
 const STORAGE_KEY = 'demo:bookings'
 
-function load() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (raw) return refreshOnce(STORAGE_KEY, JSON.parse(raw), (list) => refreshBookings(list, seedBookings))
-  } catch {
-    // fall through to seed
-  }
-  return seedBookings
+const isActive = (b) => b.status !== 'cancelled' && b.status !== 'rejected'
+
+// Today's sample bookings, minus any that would clash with a booking the
+// admin added (that one wins the slot).
+function seedsClearOf(stored) {
+  const mine = stored.filter((b) => !isSeedId(b.id) && isActive(b))
+  return seedBookings.filter((s) => !isActive(s) || !mine.some((m) => overlaps(m, s)))
 }
 
+function load() {
+  const saved = readJSON(STORAGE_KEY)
+  if (!Array.isArray(saved)) return seedBookings
+  const stored = refreshOnce(STORAGE_KEY, saved, (list) => refreshBookings(list, seedBookings))
+  return freshen(STORAGE_KEY, stored, () => seedsClearOf(stored), { save })
+}
+
+// Returns false if the browser couldn't save (the admin shows a message).
 function save(list) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(list))
-  } catch {
-    // ignore: private mode / sandboxed
-  }
+  const ok = writeJSON(STORAGE_KEY, list)
+  if (ok) markFresh(STORAGE_KEY)
+  return ok
 }
 
 export function getAll() {
@@ -52,15 +61,6 @@ export function add(booking) {
   return created
 }
 
-export function remove(id) {
-  const list = load().filter((b) => b.id !== id)
-  save(list)
-}
-
 export function reset() {
-  try {
-    localStorage.removeItem(STORAGE_KEY)
-  } catch {
-    // ignore
-  }
+  removeKey(STORAGE_KEY)
 }

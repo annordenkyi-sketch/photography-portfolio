@@ -223,6 +223,9 @@ export default function Home() {
           <section className="xoon-section xoon-section--alt" aria-labelledby="quotes-head">
             <header className="xoon-section-head xoon-reveal">
               <h2 id="quotes-head" className="xoon-heading">{homeContent.testimonials.heading}</h2>
+              {homeContent.testimonials.note && (
+                <p className="xoon-sample-note">{homeContent.testimonials.note}</p>
+              )}
             </header>
             <figure className={`xoon-quote xoon-reveal${quote.image ? ' has-image' : ''}`}>
               {quote.image && (

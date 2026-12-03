@@ -1,10 +1,10 @@
 // =========================================================================
 // Packages — the single place to edit prices and what each package
-// includes. Read by the Packages page, the booking pop-up, the /book page,
+// includes. Read by the Packages page, the booking pop-up,
 // the admin "Add booking" form and the slot calendar.
 //
 // Fields
-//   id                 URL-safe id (used in /book?package=…)
+//   id                 URL-safe id
 //   name               display name; bookings store this name
 //   amount             price in Ghana cedis (number) — booking totals,
 //                      balances and payment maths all use this

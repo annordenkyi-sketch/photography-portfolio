@@ -1,17 +1,16 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { PaymentStatusBadge } from './StatusBadge.jsx'
 import PaymentReceiptModal from './PaymentReceiptModal.jsx'
+import useDialogFocus from './useDialogFocus.js'
 import * as bookingsService from '../../services/bookingsService.js'
 import * as paymentsService from '../../services/paymentsService.js'
+import { formatCedis, METHOD_LABEL, fromIsoDate } from '../../utils/adminFormat.js'
 
-const METHOD_LABEL = { cash: 'Cash', bank: 'Bank transfer', momo: 'MoMo', card: 'Card' }
-
-function formatCedis(n) {
-  return `₵${Number(n || 0).toLocaleString('en-GH')}`
-}
+// Payment timestamps are full ISO times; shoot dates are 'YYYY-MM-DD'.
 function formatDate(iso) {
-  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+  const d = iso.length === 10 ? fromIsoDate(iso) : new Date(iso)
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 function formatDateTime(iso) {
   const d = new Date(iso)
@@ -37,18 +36,26 @@ export default function PaymentDetailDrawer({ paymentId, onClose }) {
   }, [booking])
 
   const [showReceipt, setShowReceipt] = useState(false)
+  const panelRef = useRef(null)
+  // Focus goes into the drawer, stays there (unless the receipt is on top),
+  // and returns to the payment row when it closes.
+  useDialogFocus(panelRef, !showReceipt)
 
-  // Lock body scroll + Escape to close
+  // Lock body scroll while open
   useEffect(() => {
     const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = prev }
+  }, [])
+
+  // Escape closes the drawer — unless the receipt is open on top of it, in
+  // which case Escape closes only the receipt (it has its own handler).
+  useEffect(() => {
+    if (showReceipt) return undefined
     function onKey(e) { if (e.key === 'Escape') onClose() }
     document.addEventListener('keydown', onKey)
-    return () => {
-      document.body.style.overflow = prev
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [onClose])
+    return () => document.removeEventListener('keydown', onKey)
+  }, [onClose, showReceipt])
 
   if (!payment) return null
 
@@ -59,7 +66,9 @@ export default function PaymentDetailDrawer({ paymentId, onClose }) {
     <>
       <div className="drawer-backdrop" onClick={onClose} aria-hidden="true" />
       <aside
+        ref={panelRef}
         className="payment-drawer"
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="pdd-title"

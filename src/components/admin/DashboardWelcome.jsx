@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import * as bookingsService from '../../services/bookingsService.js'
 import { DASHBOARD_WELCOME_IMAGE } from '../../data/adminImagery.js'
+import { toIsoDate } from './MonthCalendar.jsx'
 
 function greeting(hour) {
   if (hour < 12) return 'Good morning'
@@ -10,7 +11,7 @@ function greeting(hour) {
 
 export default function DashboardWelcome() {
   const now = useMemo(() => new Date(), [])
-  const todayIso = now.toISOString().split('T')[0]
+  const todayIso = toIsoDate(now) // local date, not UTC
   const todayShoots = useMemo(
     () =>
       bookingsService.getAll().filter(

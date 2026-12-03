@@ -56,9 +56,3 @@ async function resizeAndEncode(img, { maxWidth, quality }) {
     )
   })
 }
-
-// Shared helper for showing a Blob/File in an <img>: tracks created object
-// URLs so callers can revoke after unmount.
-export function blobToObjectUrl(blob) {
-  return URL.createObjectURL(blob)
-}

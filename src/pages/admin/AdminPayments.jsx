@@ -1,28 +1,27 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import * as bookingsService from '../../services/bookingsService.js'
 import * as paymentsService from '../../services/paymentsService.js'
+import { useDemoData } from '../../services/demoStorage.js'
 import { PaymentStatusBadge } from '../../components/admin/StatusBadge.jsx'
 import PaymentDetailDrawer from '../../components/admin/PaymentDetailDrawer.jsx'
+import StatCard from '../../components/admin/StatCard.jsx'
+import { toIsoDate } from '../../components/admin/MonthCalendar.jsx'
+import { formatCedis, METHOD_LABEL, startOfDay, fromIsoDate } from '../../utils/adminFormat.js'
 
 const DEFAULT_FILTER = { status: 'all', method: 'all', range: 'all', dateFrom: '', dateTo: '', search: '' }
-const METHOD_LABEL = { cash: 'Cash', bank: 'Bank transfer', momo: 'MoMo', card: 'Card' }
 const MONTH_FORMATTER = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' })
 
-function formatCedis(n) {
-  return `₵${Number(n || 0).toLocaleString('en-GH')}`
-}
+// Payment timestamps are full ISO times; shoot dates are 'YYYY-MM-DD'.
 function formatDate(iso) {
-  return new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-}
-function startOfDay(d) {
-  const x = new Date(d); x.setHours(0, 0, 0, 0); return x
+  const d = iso.length === 10 ? fromIsoDate(iso) : new Date(iso)
+  return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
 }
 
 /* Compute from/to iso-dates for the preset range options */
 function resolveRange(range) {
   const today = startOfDay(new Date())
-  const toIso = (d) => d.toISOString().slice(0, 10)
+  const toIso = toIsoDate // local dates (toISOString would shift them to UTC)
   if (range === 'week') {
     const from = new Date(today); from.setDate(from.getDate() - 7)
     return { from: toIso(from), to: toIso(today) }
@@ -69,23 +68,17 @@ function download(text, filename, mime = 'text/csv;charset=utf-8') {
 const STATUS_LABEL = { paid: 'Paid', deposit_paid: 'Deposit paid', refunded: 'Refunded' }
 
 export default function AdminPayments() {
-  const [filter, setFilter] = useState(DEFAULT_FILTER)
-  const [selectedId, setSelectedId] = useState(null)
-  const [searchParams, setSearchParams] = useSearchParams()
+  const [searchParams] = useSearchParams()
+  const [filter, setFilter] = useState(() => ({ ...DEFAULT_FILTER, search: searchParams.get('q') || '' }))
+  // ?open=pay_xxx (e.g. from a notification) opens that payment.
+  const [selectedId, setSelectedId] = useState(() => searchParams.get('open'))
 
-  // Open detail drawer if arriving with ?open=pay_xxx (e.g. from notifications)
-  useEffect(() => {
-    const open = searchParams.get('open')
-    if (open) {
-      setSelectedId(open)
-      setSearchParams({}, { replace: true })
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  // Load fresh on each mount — service is the single source of truth
-  const bookings = useMemo(() => bookingsService.getAll(), [])
-  const payments = useMemo(() => paymentsService.getAll(), [])
+  // Re-read whenever bookings or payments change.
+  const { bookings, payments, outstanding } = useDemoData(() => ({
+    bookings: bookingsService.getAll(),
+    payments: paymentsService.getAll(),
+    outstanding: paymentsService.getOutstandingTotal(),
+  }))
   const bookingById = useMemo(() => Object.fromEntries(bookings.map((b) => [b.id, b])), [bookings])
 
   const effectiveRange = useMemo(() => {
@@ -117,18 +110,8 @@ export default function AdminPayments() {
       .filter((p) => p.status !== 'refunded')
       .reduce((s, p) => s + p.amount, 0)
 
-    const paidByBooking = payments.reduce((acc, p) => {
-      if (p.status === 'paid' || p.status === 'deposit_paid') {
-        acc[p.bookingId] = (acc[p.bookingId] || 0) + p.amount
-      }
-      return acc
-    }, {})
-    const outstanding = bookings
-      .filter((b) => b.status !== 'cancelled' && b.status !== 'rejected')
-      .reduce((s, b) => s + Math.max(0, b.totalAmount - (paidByBooking[b.id] || 0)), 0)
-
     return { incomeThisMonth, totalAllTime, paymentsThisMonthCount, outstanding }
-  }, [bookings, payments])
+  }, [payments, outstanding])
 
   // --- Filtered + enriched list ----------------------------------------
   const filtered = useMemo(() => {
@@ -149,8 +132,9 @@ export default function AdminPayments() {
       .filter((p) => {
         if (filter.status !== 'all' && p.status !== filter.status) return false
         if (filter.method !== 'all' && p.method !== filter.method) return false
-        if (effectiveRange.from && p.date.slice(0, 10) < effectiveRange.from) return false
-        if (effectiveRange.to && p.date.slice(0, 10) > effectiveRange.to) return false
+        const day = toIsoDate(new Date(p.date)) // the payment's local date
+        if (effectiveRange.from && day < effectiveRange.from) return false
+        if (effectiveRange.to && day > effectiveRange.to) return false
         if (q) {
           const haystack = `${p.clientName} ${p.phone} ${p.id}`.toLowerCase()
           if (!haystack.includes(q)) return false
@@ -187,12 +171,6 @@ export default function AdminPayments() {
     const stamp = new Date().toISOString().slice(0, 10)
     download(toCsv(filtered), `perry-studios-payments-${stamp}.csv`)
   }
-
-  // Allow Escape to close the drawer handled inside the drawer; selection
-  // state here just controls mount
-  useEffect(() => {
-    // Scroll body to top on filter change so user sees newest matches
-  }, [filter])
 
   return (
     <div className="admin-payments-page admin-payments-history">
@@ -363,14 +341,5 @@ export default function AdminPayments() {
         />
       )}
     </div>
-  )
-}
-
-function StatCard({ label, value, tone }) {
-  return (
-    <article className={`stat-card stat-card--${tone}`}>
-      <p className="stat-card-label">{label}</p>
-      <p className="stat-card-value">{value}</p>
-    </article>
   )
 }

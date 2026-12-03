@@ -8,7 +8,8 @@
 // Public API: everything is async. Replace the body of each function with
 // REST / cloud calls later — the signatures stay stable.
 // =========================================================================
-import { get as idbGet, set as idbSet, del as idbDel, keys as idbKeys } from 'idb-keyval'
+import { get as idbGet, set as idbSet, setMany as idbSetMany, del as idbDel, delMany as idbDelMany, keys as idbKeys } from 'idb-keyval'
+import { readJSON, writeJSON } from './demoStorage.js'
 import { processImage } from '../utils/imageProcessing.js'
 import { CATEGORY_LABELS } from '../data/portfolioCategories.js'
 import { packages } from '../data/packages.js'
@@ -71,6 +72,20 @@ const SEED_PHOTOS = [
   { id: 'seed_24', category: 'Portrait', subject: 'graduation', src: u('photo-1706901786647-206a5cc89063', 1200), thumbSrc: u('photo-1706901786647-206a5cc89063', 480), title: 'Adjusting the graduation cap', caption: 'Studio graduation portrait', featured: false, hidden: false, order: 24 },
   { id: 'seed_25', category: 'Portrait', subject: 'graduation', src: u('photo-1627556704290-2b1f5853ff78', 1200), thumbSrc: u('photo-1627556704290-2b1f5853ff78', 480), title: 'Graduates tossing their caps', caption: 'Outside the university', featured: false, hidden: false, order: 25 },
   { id: 'seed_26', category: 'Portrait', subject: 'graduation', src: u('photo-1631131426242-0abfa7f209c2', 1200), thumbSrc: u('photo-1631131426242-0abfa7f209c2', 480), title: 'Graduate in cap and gown', caption: 'Campus portrait', featured: false, hidden: false, order: 26 },
+
+  // --- Added in revision 5: more Landscape and Event work (Unsplash
+  // License, credited in src/assets/home/CREDITS.md). width/height: the
+  // photo's own proportions (as served at 1200px wide).
+  { id: 'seed_27', category: 'Landscape', src: u('photo-1743309411498-a0f4f4b96b65', 1200), thumbSrc: u('photo-1743309411498-a0f4f4b96b65', 480), width: 1200, height: 800, title: 'Sunrise over misty mountains', caption: 'Golden light through morning fog', featured: false, hidden: false, order: 27 },
+  { id: 'seed_28', category: 'Landscape', src: u('photo-1444090542259-0af8fa96557e', 1200), thumbSrc: u('photo-1444090542259-0af8fa96557e', 480), width: 1200, height: 800, title: 'Mountains under a golden sky', caption: 'Orange clouds at golden hour', featured: false, hidden: false, order: 28 },
+  { id: 'seed_29', category: 'Landscape', src: u('photo-1693924994524-d4d93e01766a', 1200), thumbSrc: u('photo-1693924994524-d4d93e01766a', 480), width: 1200, height: 800, title: 'Tall grass at sunset', caption: 'Open field, last light', featured: false, hidden: false, order: 29 },
+  { id: 'seed_30', category: 'Landscape', src: u('photo-1415273535647-499901af1614', 1200), thumbSrc: u('photo-1415273535647-499901af1614', 480), width: 1200, height: 800, title: 'Sunlit meadow', caption: 'Summer grass in low sun', featured: false, hidden: false, order: 30 },
+  { id: 'seed_31', category: 'Landscape', src: u('photo-1732106846688-3bac122e4f97', 1200), thumbSrc: u('photo-1732106846688-3bac122e4f97', 480), width: 1200, height: 800, title: 'Mountain range at sunrise', caption: 'Autumn fog in the valley', featured: false, hidden: false, order: 31 },
+  { id: 'seed_32', category: 'Event', src: u('photo-1666289186874-0d023fe7d002', 1200), thumbSrc: u('photo-1666289186874-0d023fe7d002', 480), width: 1200, height: 798, title: 'Concert crowd under stage lights', caption: 'Audience in silhouette', featured: false, hidden: false, order: 32 },
+  { id: 'seed_33', category: 'Event', src: u('photo-1757062768062-ad29deec7df4', 1200), thumbSrc: u('photo-1757062768062-ad29deec7df4', 480), width: 1200, height: 900, title: 'Confetti over the crowd', caption: 'Night concert celebration', featured: false, hidden: false, order: 33 },
+  { id: 'seed_34', category: 'Event', src: u('photo-1785336526581-1f45670c6dbb', 1200), thumbSrc: u('photo-1785336526581-1f45670c6dbb', 480), width: 1200, height: 800, title: 'Party table under string lights', caption: 'Outdoor evening celebration', featured: false, hidden: false, order: 34 },
+  { id: 'seed_35', category: 'Event', src: u('photo-1779361525614-2daa01ed2607', 1200), thumbSrc: u('photo-1779361525614-2daa01ed2607', 480), width: 1200, height: 1600, title: 'Dinner set for guests at dusk', caption: 'Backyard event setup', featured: false, hidden: false, order: 35 },
+  { id: 'seed_36', category: 'Event', src: u('photo-1566963774769-fa0c6c858c2e', 1200), thumbSrc: u('photo-1566963774769-fa0c6c858c2e', 480), width: 1200, height: 1600, title: 'Guests under festoon lights', caption: 'Evening garden party', featured: false, hidden: false, order: 36 },
 ]
 
 // Package card photos: one slot per package (key `package_<id>`). Until
@@ -134,12 +149,19 @@ export const SITE_IMAGE_SLOTS = [
 // Browsers that saved the photo list before the bump get the new seed
 // content once; admin choices (featured, hidden, order) are kept, and any
 // later admin edits stick until the next bump.
-const SEED_REVISION = 4
+const SEED_REVISION = 5
 const SEED_REV_KEY = 'demo:portfolio:seedRevision'
-const SEED_CONTENT_FIELDS = ['src', 'thumbSrc', 'title', 'caption', 'category', 'subject']
+const SEED_CONTENT_FIELDS = ['src', 'thumbSrc', 'title', 'caption', 'category', 'subject', 'width', 'height']
 // Seed photos added in a revision: appended once to lists saved before it
 // (a seed deleted in admin after that is not brought back).
-const SEEDS_ADDED_IN = { 3: ['seed_22', 'seed_23', 'seed_24', 'seed_25', 'seed_26'] }
+const SEEDS_ADDED_IN = {
+  3: ['seed_22', 'seed_23', 'seed_24', 'seed_25', 'seed_26'],
+  // Revision 5: new Landscape + Event photos, and the original Event /
+  // Landscape seeds come back once if a saved list had lost them, so
+  // neither category is ever empty.
+  5: ['seed_13', 'seed_14', 'seed_15', 'seed_16', 'seed_17', 'seed_18', 'seed_19', 'seed_20', 'seed_21',
+    'seed_27', 'seed_28', 'seed_29', 'seed_30', 'seed_31', 'seed_32', 'seed_33', 'seed_34', 'seed_35', 'seed_36'],
+}
 // Revision 4 set a new default display order (DISPLAY_ORDER); lists saved
 // before it take the new order once (uploads keep their place after seeds).
 const ORDER_SET_IN = 4
@@ -153,7 +175,10 @@ function refreshSeeds(list, fromRevision = 0) {
     for (const id of ids) if (!have.has(id) && byId.has(id)) added.push(byId.get(id))
   }
   const applyOrder = fromRevision < ORDER_SET_IN
-  const merged = [...list, ...added].map((p) => {
+  // Photos added to an existing list go after everything already there.
+  const maxOrder = list.reduce((mx, p) => Math.max(mx, Number(p.order) || 0), 0)
+  const addedPlaced = added.map((p, i) => ({ ...p, order: maxOrder + i + 1 }))
+  const merged = [...list, ...addedPlaced].map((p) => {
     const seed = byId.get(p.id)
     if (!seed) return p
     const next = { ...p }
@@ -174,9 +199,8 @@ function refreshSeeds(list, fromRevision = 0) {
 
 function loadPhotos() {
   try {
-    const raw = localStorage.getItem(PHOTO_META_KEY)
-    if (raw) {
-      const list = JSON.parse(raw)
+    const list = readJSON(PHOTO_META_KEY)
+    if (Array.isArray(list)) {
       const storedRev = Number(localStorage.getItem(SEED_REV_KEY)) || 0
       if (storedRev !== SEED_REVISION) {
         const refreshed = refreshSeeds(list, storedRev)
@@ -190,8 +214,28 @@ function loadPhotos() {
   return SEED_PHOTOS
 }
 
+// Returns false when the browser refused to save (the admin shows a message).
 function savePhotos(list) {
-  try { localStorage.setItem(PHOTO_META_KEY, JSON.stringify(list)) } catch { /* ignore */ }
+  return writeJSON(PHOTO_META_KEY, list)
+}
+
+// A storage error in plain words.
+const STORAGE_FULL = 'Your browser’s storage is full. Delete a few uploaded photos, then try again.'
+function friendlyStorageError(err) {
+  const name = err?.name || ''
+  return new Error(name === 'QuotaExceededError' || /quota|space/i.test(err?.message || '')
+    ? STORAGE_FULL
+    : 'The photo couldn’t be saved in this browser. Please try again.')
+}
+
+// Save a processed image's full and thumbnail blobs together: both or
+// neither (idb-keyval setMany is one transaction).
+async function saveBlobs(id, { fullBlob, thumbBlob }) {
+  try {
+    await idbSetMany([[`photo:${id}:full`, fullBlob], [`photo:${id}:thumb`, thumbBlob]])
+  } catch (err) {
+    throw friendlyStorageError(err)
+  }
 }
 
 export function getCategories() {
@@ -239,10 +283,9 @@ export async function resolveFullUrl(photo) {
 
 // Upload: process file, store blobs, add metadata.
 export async function uploadPhoto(file, { category = CATEGORY_LABELS[0], title = '', caption = '' } = {}) {
-  const { fullBlob, thumbBlob } = await processImage(file)
+  const blobs = await processImage(file)
   const id = `p_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`
-  await idbSet(`photo:${id}:full`, fullBlob)
-  await idbSet(`photo:${id}:thumb`, thumbBlob)
+  await saveBlobs(id, blobs)
   const list = loadPhotos()
   const nextOrder = (list.reduce((m, p) => Math.max(m, p.order), 0) || 0) + 1
   const meta = {
@@ -257,9 +300,25 @@ export async function uploadPhoto(file, { category = CATEGORY_LABELS[0], title =
     thumbSrc: null,
     uploadedAt: new Date().toISOString(),
   }
-  list.push(meta)
-  savePhotos(list)
+  if (!savePhotos([...list, meta])) {
+    // The photo list couldn't be saved: don't leave the images behind.
+    await idbDelMany([`photo:${id}:full`, `photo:${id}:thumb`]).catch(() => {})
+    throw new Error(STORAGE_FULL)
+  }
   return meta
+}
+
+// Replace a photo's image, keeping its title, caption, category, order and
+// featured/hidden settings. Works for uploads and the built-in photos.
+export async function replacePhoto(id, file) {
+  const blobs = await processImage(file)
+  const before = loadPhotos().find((p) => p.id === id)
+  if (!before) throw new Error('This photo no longer exists.')
+  await saveBlobs(id, blobs)
+  const ok = savePhotos(loadPhotos().map((p) => (p.id === id
+    ? { ...p, src: null, thumbSrc: null, updatedAt: new Date().toISOString() }
+    : p)))
+  if (!ok) throw new Error(STORAGE_FULL)
 }
 
 export function updatePhoto(id, patch) {
@@ -269,8 +328,7 @@ export function updatePhoto(id, patch) {
 }
 
 export async function deletePhoto(id) {
-  await idbDel(`photo:${id}:full`).catch(() => {})
-  await idbDel(`photo:${id}:thumb`).catch(() => {})
+  await idbDelMany([`photo:${id}:full`, `photo:${id}:thumb`]).catch(() => {})
   savePhotos(loadPhotos().filter((p) => p.id !== id))
 }
 
@@ -340,7 +398,11 @@ export function isSiteImageCustomized(key) {
 
 export async function setSiteImage(key, file) {
   const { fullBlob } = await processImage(file, { maxWidth: 1920, quality: 0.85 })
-  await idbSet(`site:${key}`, fullBlob)
+  try {
+    await idbSet(`site:${key}`, fullBlob)
+  } catch (err) {
+    throw friendlyStorageError(err)
+  }
   const meta = loadSiteMeta()
   meta[key] = { customized: true, updatedAt: new Date().toISOString() }
   saveSiteMeta(meta)
@@ -363,11 +425,7 @@ export async function reset() {
   } catch { /* ignore */ }
   try {
     const all = await idbKeys()
-    for (const k of all) {
-      if (typeof k === 'string' && (k.startsWith('photo:') || k.startsWith('site:'))) {
-        await idbDel(k)
-      }
-    }
+    await idbDelMany(all.filter((k) => typeof k === 'string' && (k.startsWith('photo:') || k.startsWith('site:'))))
   } catch { /* ignore */ }
 }
 

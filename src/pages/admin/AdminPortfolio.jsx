@@ -2,18 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import * as portfolio from '../../services/portfolioService.js'
 import { CATEGORY_LABELS } from '../../data/portfolioCategories.js'
-import { ALLOWED_TYPES, validateFile } from '../../utils/imageProcessing.js'
+import { ALLOWED_TYPES } from '../../utils/imageProcessing.js'
 import AdminWebsiteImages from './AdminWebsiteImages.jsx'
-
-function timeAgo(iso) {
-  if (!iso) return ''
-  const d = new Date(iso)
-  const diff = (Date.now() - d.getTime()) / 1000
-  if (diff < 60) return 'Just now'
-  if (diff < 3600) return `${Math.floor(diff / 60)} min ago`
-  if (diff < 86400) return `${Math.floor(diff / 3600)} hr ago`
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
-}
+import useToast from '../../components/admin/useToast.jsx'
+import useConfirm from '../../components/admin/useConfirm.jsx'
+import { formatRelativeTime } from '../../utils/formatRelativeTime.js'
 
 export default function AdminPortfolio() {
   const location = useLocation()
@@ -61,34 +54,53 @@ function PortfolioManager() {
   const [editingId, setEditingId] = useState(null)
   const [showAddCat, setShowAddCat] = useState(false)
   const [newCat, setNewCat] = useState('')
-  const [toast, setToast] = useState('')
+  const [busyId, setBusyId] = useState(null) // photo being replaced
+  const [toast, showToast] = useToast()
+  const [confirmDialog, confirm] = useConfirm()
   const fileInputRef = useRef(null)
+  const replaceInputRef = useRef(null)
+  const replaceTarget = useRef(null)
 
-  // Resolve thumb URLs when photos change
+  // Thumbnails: uploaded photos' images come from browser storage as object
+  // URLs. Keep each one (keyed by photo + version) until that photo is
+  // replaced or deleted, so the grid doesn't re-read or flicker on every
+  // action. Built-in photos use their web address directly.
+  const thumbCache = useRef(new Map()) // `${id}:${version}` -> url
   useEffect(() => {
-    let revokes = []
     let cancelled = false
+    const cache = thumbCache.current
     async function run() {
+      const keep = new Set()
       const next = {}
       for (const p of photos) {
-        if (p.thumbSrc) {
-          next[p.id] = p.thumbSrc
-        } else {
+        if (p.thumbSrc) { next[p.id] = p.thumbSrc; continue }
+        const key = `${p.id}:${p.updatedAt || p.uploadedAt || ''}`
+        keep.add(key)
+        if (!cache.has(key)) {
           const url = await portfolio.resolveThumbUrl(p)
-          if (url) {
-            next[p.id] = url
-            if (url.startsWith('blob:')) revokes.push(url)
-          }
+          if (cancelled) { if (url) URL.revokeObjectURL(url); return }
+          if (url) cache.set(key, url)
         }
+        if (cache.has(key)) next[p.id] = cache.get(key)
+      }
+      // Free URLs for photos that were deleted or replaced.
+      for (const [key, url] of cache) {
+        if (!keep.has(key)) { URL.revokeObjectURL(url); cache.delete(key) }
       }
       if (!cancelled) setThumbUrls(next)
     }
     run()
-    return () => {
-      cancelled = true
-      for (const u of revokes) URL.revokeObjectURL(u)
-    }
+    return () => { cancelled = true }
   }, [photos])
+
+  // Release every object URL when leaving the page.
+  useEffect(() => {
+    const cache = thumbCache.current
+    return () => {
+      for (const url of cache.values()) URL.revokeObjectURL(url)
+      cache.clear()
+    }
+  }, [])
 
   const visiblePhotos = useMemo(() => {
     const filtered = activeCat === 'All' ? photos : photos.filter((p) => p.category === activeCat)
@@ -100,33 +112,35 @@ function PortfolioManager() {
     setCategories(portfolio.getCategories())
   }
 
-  function showToast(msg) {
-    setToast(msg)
-    window.clearTimeout(showToast._t)
-    showToast._t = window.setTimeout(() => setToast(''), 3500)
-  }
-
   async function handleFiles(fileList) {
     const files = Array.from(fileList)
     if (files.length === 0) return
     const assignCat = activeCat === 'All' ? (categories[0] || CATEGORY_LABELS[0]) : activeCat
 
-    const queue = files.map((f) => ({ name: f.name, status: 'processing', error: null }))
-    setPending(queue)
+    setPending(files.map((f) => ({ name: f.name, status: 'processing', error: null })))
+    let uploaded = 0
     for (let i = 0; i < files.length; i++) {
       const file = files[i]
       try {
-        validateFile(file)
+        // uploadPhoto checks the type and size (processImage → validateFile).
         await portfolio.uploadPhoto(file, { category: assignCat })
+        uploaded += 1
         setPending((p) => p.map((row, idx) => (idx === i ? { ...row, status: 'done' } : row)))
       } catch (err) {
         setPending((p) => p.map((row, idx) => (idx === i ? { ...row, status: 'error', error: err.message } : row)))
       }
     }
     refresh()
-    // Clear completed/errored rows after a moment
-    window.setTimeout(() => setPending([]), 2500)
-    showToast(`${files.filter((_, i) => queue[i].status !== 'error').length} photo(s) uploaded.`)
+    const failed = files.length - uploaded
+    // Clear the progress rows after a moment (longer when there are errors to read).
+    window.setTimeout(() => setPending([]), failed ? 6000 : 2500)
+    showToast(
+      failed === 0
+        ? `${uploaded} photo${uploaded === 1 ? '' : 's'} uploaded.`
+        : uploaded === 0
+          ? 'Upload failed. See the message above.'
+          : `${uploaded} of ${files.length} photos uploaded. See the messages above.`,
+    )
   }
 
   function handleFileInput(e) {
@@ -151,11 +165,53 @@ function PortfolioManager() {
     portfolio.toggleHidden(id)
     refresh()
   }
-  async function handleDelete(id) {
-    if (!window.confirm('Delete this photo? This cannot be undone during the demo.')) return
-    await portfolio.deletePhoto(id)
+  async function handleDelete(photo) {
+    const ok = await confirm({
+      title: 'Delete this photo?',
+      message: `“${photo.title || 'Untitled'}” is removed from the portfolio and the public site. Reset demo data brings the built-in photos back.`,
+      confirmLabel: 'Delete photo',
+      danger: true,
+    })
+    if (!ok) return
+    await portfolio.deletePhoto(photo.id)
     refresh()
     showToast('Photo deleted.')
+  }
+
+  // Replace: pick a new file for an existing photo (keeps its details).
+  function startReplace(id) {
+    replaceTarget.current = id
+    replaceInputRef.current?.click()
+  }
+  async function handleReplaceFile(e) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    const id = replaceTarget.current
+    if (!file || !id) return
+    setBusyId(id)
+    try {
+      await portfolio.replacePhoto(id, file)
+      refresh()
+      showToast('Photo replaced.')
+    } catch (err) {
+      showToast(err.message || 'The photo couldn’t be replaced.')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  // Move a photo one place earlier/later (the keyboard and touch
+  // alternative to dragging).
+  function movePhoto(id, delta) {
+    const ids = visiblePhotos.map((p) => p.id)
+    const from = ids.indexOf(id)
+    const to = from + delta
+    if (from < 0 || to < 0 || to >= ids.length) return
+    ids.splice(from, 1)
+    ids.splice(to, 0, id)
+    portfolio.reorderPhotos([...ids, ...photos.map((p) => p.id).filter((x) => !ids.includes(x))])
+    refresh()
+    showToast(delta < 0 ? 'Moved earlier.' : 'Moved later.')
   }
 
   function handleSaveEdit(id, patch) {
@@ -221,6 +277,15 @@ function PortfolioManager() {
         <button type="button" className="btn btn-primary" onClick={() => fileInputRef.current?.click()}>
           Upload photos
         </button>
+        <input
+          ref={replaceInputRef}
+          type="file"
+          accept={ALLOWED_TYPES.join(',')}
+          onChange={handleReplaceFile}
+          className="portfolio-file-input"
+          tabIndex={-1}
+          aria-hidden="true"
+        />
       </div>
 
       {pending.length > 0 && (
@@ -276,7 +341,7 @@ function PortfolioManager() {
         <p className="admin-empty">No photos in this category yet. Upload some above.</p>
       ) : (
         <ul className="portfolio-grid">
-          {visiblePhotos.map((p) => (
+          {visiblePhotos.map((p, index) => (
             <li
               key={p.id}
               className={`portfolio-card${p.hidden ? ' is-hidden' : ''}${draggingId === p.id ? ' is-dragging' : ''}`}
@@ -311,12 +376,19 @@ function PortfolioManager() {
                   {p.caption && <p className="portfolio-card-caption">{p.caption}</p>}
                   <div className="portfolio-card-actions">
                     <button type="button" className="portfolio-card-link" onClick={() => setEditingId(p.id)}>Edit</button>
+                    <button type="button" className="portfolio-card-link" onClick={() => startReplace(p.id)} disabled={busyId === p.id}>
+                      {busyId === p.id ? 'Replacing…' : 'Replace'}
+                    </button>
                     <button type="button" className="portfolio-card-link" onClick={() => handleToggleHidden(p.id)}>
                       {p.hidden ? 'Show' : 'Hide'}
                     </button>
-                    <button type="button" className="portfolio-card-link portfolio-card-link--danger" onClick={() => handleDelete(p.id)}>Delete</button>
+                    <button type="button" className="portfolio-card-link portfolio-card-link--danger" onClick={() => handleDelete(p)}>Delete</button>
                   </div>
-                  {p.uploadedAt && <p className="portfolio-card-meta">Uploaded {timeAgo(p.uploadedAt)}</p>}
+                  <div className="portfolio-card-move" role="group" aria-label={`Order of ${p.title || 'this photo'}`}>
+                    <button type="button" onClick={() => movePhoto(p.id, -1)} disabled={index === 0} aria-label="Move earlier" title="Move earlier">←</button>
+                    <button type="button" onClick={() => movePhoto(p.id, 1)} disabled={index === visiblePhotos.length - 1} aria-label="Move later" title="Move later">→</button>
+                  </div>
+                  {(p.updatedAt || p.uploadedAt) && <p className="portfolio-card-meta">{p.updatedAt ? 'Replaced' : 'Uploaded'} {formatRelativeTime(p.updatedAt || p.uploadedAt)}</p>}
                 </div>
               )}
             </li>
@@ -324,7 +396,8 @@ function PortfolioManager() {
         </ul>
       )}
 
-      {toast && (<div className="admin-toast" role="status" aria-live="polite">{toast}</div>)}
+      {confirmDialog}
+      {toast}
     </>
   )
 }

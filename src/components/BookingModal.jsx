@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import MonthCalendar from './admin/MonthCalendar.jsx'
-import * as bookingsService from '../services/bookingsService.js'
 import * as slotsService from '../services/slotsService.js'
-import * as notificationsService from '../services/notificationsService.js'
+import { submitNetlifyForm, readableDate } from '../services/netlifyForms.js'
+import { realContact } from '../services/studioProfileService.js'
+import { useStudioProfile } from '../hooks/useStudioProfile.js'
 import { formatCedis } from '../data/packages.js'
 
 // Booking dialog opened from the Packages page (native <dialog>).
@@ -21,8 +22,11 @@ import { formatCedis } from '../data/packages.js'
 //   sheet rises instead.
 // - Summary, header, each section and the footer appear one after another.
 // - Picking a date staggers the time-slot chips in.
-// - Sending shows a "Sending request…" state, then a success screen with a
-//   drawn checkmark and the booking summary sliding in.
+// - Sending shows a "Sending request…" state while the request goes to the
+//   studio (Netlify Forms → email; nothing is saved in the visitor's
+//   browser), then a success screen with a drawn checkmark and the booking
+//   summary sliding in. If it can't be sent, an error under the form says
+//   so and the visitor can try again.
 // - Closing plays the opening in reverse: ×, Cancel/Close, Escape
 //   (dialog `cancel` event) or a click on the backdrop. The dialog is then
 //   closed with close(), which returns focus to the element that opened it.
@@ -70,9 +74,6 @@ function validateField(field, values, extra = {}) {
   }
 }
 
-function shortDate(iso) {
-  return new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
-}
 function longDate(iso) {
   return new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 }
@@ -85,6 +86,8 @@ export default function BookingModal({ pkg, onClose, origin = null, photo = null
   const [touched, setTouched] = useState({})
   const [submitted, setSubmitted] = useState(null)
   const [sending, setSending] = useState(false)
+  const [sendError, setSendError] = useState('')
+  const { phone: realPhone } = realContact(useStudioProfile())
   const [closing, setClosing] = useState(false)
   const [date, setDate] = useState('')
   const [slotRun, setSlotRun] = useState(null)
@@ -217,7 +220,7 @@ export default function BookingModal({ pkg, onClose, origin = null, photo = null
     setFieldError('slot', '')
   }
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault()
     if (sending) return
     const extra = { date, slotRun }
@@ -235,46 +238,50 @@ export default function BookingModal({ pkg, onClose, origin = null, photo = null
     }
 
     setSending(true)
+    setSendError('')
     const values = form
     const run = slotRun
     const day = date
-    window.setTimeout(() => {
-      const town = values.town.trim()
-      const location = `${town}, ${values.region}`
-      const created = bookingsService.add({
-        clientName: values.name.trim(),
-        phone: values.phone.trim(),
-        email: values.email.trim(),
-        package: pkg.name,
-        totalAmount: pkg.amount || 0,
-        date: day,
-        time: run.startSlot.start,
-        slotIds: run.slotIds,
-        location,
-        region: values.region,
-        town,
-        notes: values.notes.trim(),
-        status: 'pending',
-      })
+    const town = values.town.trim()
+    const location = `${town}, ${values.region}`
+    const slotLabel = isFullDay ? 'Full day (timings to agree)' : run.label
+    const startedAt = performance.now()
 
-      try {
-        notificationsService.add({
-          type: 'new_booking',
-          message: `${created.clientName} booked ${pkg.name} for ${shortDate(day)}`,
-          targetType: 'booking',
-          targetId: created.id,
-        })
-      } catch { /* non-browser */ }
+    // Send the request to the studio (Netlify Forms → email). Nothing is
+    // saved in the visitor's browser.
+    const result = await submitNetlifyForm('booking', {
+      package: pkg.name,
+      price: formatCedis(pkg.amount),
+      deposit: deposit > 0 ? `${formatCedis(deposit)} (${pkg.depositPercent}%), after confirmation` : '',
+      date: readableDate(day),
+      time: slotLabel,
+      region: values.region,
+      town,
+      name: values.name,
+      phone: values.phone,
+      email: values.email,
+      notes: values.notes,
+    })
+    // Keep the "Sending request…" state up briefly so it doesn't flash.
+    const wait = SEND_MS - (performance.now() - startedAt)
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait))
 
-      setSubmitted({ date: day, slotLabel: isFullDay ? 'Full day (timings to agree)' : run.label, location })
+    if (!result.ok) {
       setSending(false)
-      setForm(emptyForm)
-      setErrors({})
-      setTouched({})
-      setDate('')
-      setSlotRun(null)
-      scrollRef.current?.scrollTo({ top: 0 })
-    }, SEND_MS)
+      setSendError(
+        `Your request couldn’t be sent just now. Please try again in a moment${realPhone ? `, or call ${realPhone}` : ''}.`,
+      )
+      return
+    }
+
+    setSubmitted({ date: day, slotLabel, location })
+    setSending(false)
+    setForm(emptyForm)
+    setErrors({})
+    setTouched({})
+    setDate('')
+    setSlotRun(null)
+    scrollRef.current?.scrollTo({ top: 0 })
   }
 
   const fieldProps = (name) => ({
@@ -431,6 +438,7 @@ export default function BookingModal({ pkg, onClose, origin = null, photo = null
                   <div><dt>Deposit after I confirm ({pkg.depositPercent}%)</dt><dd>{formatCedis(deposit)}</dd></div>
                 )}
               </dl>
+              {sendError && <p className="bk2-error bk2-send-error" role="alert">{sendError}</p>}
               <button
                 type="submit"
                 form="bk2-form"

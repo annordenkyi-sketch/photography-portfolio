@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import * as portfolio from '../../services/portfolioService.js'
 import { ALLOWED_TYPES, validateFile } from '../../utils/imageProcessing.js'
+import useToast from '../../components/admin/useToast.jsx'
+import useConfirm from '../../components/admin/useConfirm.jsx'
 
 export default function AdminWebsiteImages() {
   const [currentUrls, setCurrentUrls] = useState({})
@@ -8,7 +10,8 @@ export default function AdminWebsiteImages() {
   const [previews, setPreviews] = useState({}) // slotKey -> { file, url }
   const [busy, setBusy] = useState(null) // slotKey being saved
   const [error, setError] = useState({}) // slotKey -> error
-  const [toast, setToast] = useState('')
+  const [toast, showToast] = useToast()
+  const [confirmDialog, confirm] = useConfirm()
 
   useEffect(() => {
     let revokes = []
@@ -27,12 +30,6 @@ export default function AdminWebsiteImages() {
     run()
     return () => { cancelled = true; for (const u of revokes) URL.revokeObjectURL(u) }
   }, [])
-
-  function showToast(msg) {
-    setToast(msg)
-    window.clearTimeout(showToast._t)
-    showToast._t = window.setTimeout(() => setToast(''), 3500)
-  }
 
   function handleFileFor(slotKey, file) {
     try {
@@ -77,7 +74,12 @@ export default function AdminWebsiteImages() {
   }
 
   async function handleRestore(slotKey) {
-    if (!window.confirm('Restore the original image for this slot?')) return
+    const ok = await confirm({
+      title: 'Restore the original image?',
+      message: 'Your replacement for this spot is removed and the original image comes back.',
+      confirmLabel: 'Restore original',
+    })
+    if (!ok) return
     await portfolio.restoreSiteImage(slotKey)
     const url = await portfolio.getSiteImageUrl(slotKey)
     setCurrentUrls((m) => ({ ...m, [slotKey]: url }))
@@ -108,7 +110,8 @@ export default function AdminWebsiteImages() {
         ))}
       </ul>
 
-      {toast && (<div className="admin-toast" role="status" aria-live="polite">{toast}</div>)}
+      {confirmDialog}
+      {toast}
     </>
   )
 }

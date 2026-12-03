@@ -1,21 +1,13 @@
+import { lazy, Suspense } from 'react'
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
-import Layout from './components/Layout.jsx'
 import Home from './pages/Home.jsx'
 import Portfolio from './pages/Portfolio.jsx'
 import Packages from './pages/Packages.jsx'
-import Book from './pages/Book.jsx'
 import Contact from './pages/Contact.jsx'
-import ProtectedRoute from './components/admin/ProtectedRoute.jsx'
-import AdminLayout from './components/admin/AdminLayout.jsx'
-import AdminLogin from './pages/admin/AdminLogin.jsx'
-import AdminDashboard from './pages/admin/AdminDashboard.jsx'
-import AdminBookings from './pages/admin/AdminBookings.jsx'
-import AdminCalendar from './pages/admin/AdminCalendar.jsx'
-import AdminPayments from './pages/admin/AdminPayments.jsx'
-import AdminNotifications from './pages/admin/AdminNotifications.jsx'
-import AdminPortfolio from './pages/admin/AdminPortfolio.jsx'
-import AdminSettings from './pages/admin/AdminSettings.jsx'
 import { usePageTransition } from './hooks/usePageTransition.js'
+
+// The admin area is loaded only when an /admin URL is opened.
+const AdminApp = lazy(() => import('./AdminApp.jsx'))
 
 // Old /gallery links (including ?category=…) keep working: same query
 // string and hash, new path. Netlify also 301s /gallery on the server.
@@ -39,25 +31,9 @@ export default function App() {
   // /admin/*  Admin    — plain
   if (isAdmin) {
     return (
-      <Routes>
-        <Route path="/admin/login" element={<AdminLogin />} />
-        <Route
-          element={
-            <ProtectedRoute>
-              <AdminLayout />
-            </ProtectedRoute>
-          }
-        >
-          <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
-          <Route path="/admin/dashboard" element={<AdminDashboard />} />
-          <Route path="/admin/bookings" element={<AdminBookings />} />
-          <Route path="/admin/calendar" element={<AdminCalendar />} />
-          <Route path="/admin/payments" element={<AdminPayments />} />
-          <Route path="/admin/notifications" element={<AdminNotifications />} />
-          <Route path="/admin/portfolio/*" element={<AdminPortfolio />} />
-          <Route path="/admin/settings" element={<AdminSettings />} />
-        </Route>
-      </Routes>
+      <Suspense fallback={null}>
+        <AdminApp />
+      </Suspense>
     )
   }
 
@@ -69,9 +45,8 @@ export default function App() {
       <Route path="/portfolio" element={<Portfolio />} />
       <Route path="/packages" element={<Packages />} />
       <Route path="/gallery/*" element={<LegacyGalleryRedirect />} />
-      <Route element={<Layout />}>
-        <Route path="/book" element={<Book />} />
-      </Route>
+      {/* The old booking page: bookings now happen from Packages. */}
+      <Route path="/book" element={<Navigate to="/packages" replace />} />
     </Routes>
   )
 }

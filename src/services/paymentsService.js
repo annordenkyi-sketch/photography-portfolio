@@ -1,28 +1,35 @@
 // =========================================================================
 // Payments service — frontend-only prototype.
-// Same localStorage-overlay pattern as bookingsService.
+// Same localStorage-overlay pattern as bookingsService, including the daily
+// rebuild of the sample records (services/demoSeeds.js).
 // =========================================================================
-import seedPayments from '../mock/payments.js'
+import { demoPayments as seedPayments } from '../mock/demoData.js'
 import { refreshOnce, refreshFromSeed } from './pricingRefresh.js'
+import { freshen, markFresh, isSeedId } from './demoSeeds.js'
+import * as bookingsService from './bookingsService.js'
+import { readJSON, writeJSON, removeKey } from './demoStorage.js'
 
 const STORAGE_KEY = 'demo:payments'
 
+// Today's sample payments whose booking exists (a sample booking can be
+// left out when it clashes with one the admin added).
+function seedsWithBookings() {
+  const ids = new Set(bookingsService.getAll().map((b) => b.id))
+  return seedPayments.filter((p) => ids.has(p.bookingId))
+}
+
 function load() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (raw) return refreshOnce(STORAGE_KEY, JSON.parse(raw), (list) => refreshFromSeed(list, seedPayments, ['amount']))
-  } catch {
-    // fall through
-  }
-  return seedPayments
+  const saved = readJSON(STORAGE_KEY)
+  if (!Array.isArray(saved)) return seedsWithBookings()
+  const stored = refreshOnce(STORAGE_KEY, saved, (list) => refreshFromSeed(list, seedPayments, ['amount']))
+  // Admin-made payments on a sample booking go with that booking's rebuild.
+  return freshen(STORAGE_KEY, stored, seedsWithBookings, { keepUser: (x) => !isSeedId(x.bookingId), save })
 }
 
 function save(list) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(list))
-  } catch {
-    // ignore
-  }
+  const ok = writeJSON(STORAGE_KEY, list)
+  if (ok) markFresh(STORAGE_KEY)
+  return ok
 }
 
 export function getAll() {
@@ -57,6 +64,18 @@ export function getBookingPaid(bookingId) {
     .reduce((sum, p) => sum + p.amount, 0)
 }
 
+// Money still owed on confirmed and completed bookings. Pending requests
+// aren't owed yet, and cancelled/rejected ones never will be.
+export function getOutstandingTotal() {
+  const paid = {}
+  for (const x of load()) {
+    if (x.status === 'paid' || x.status === 'deposit_paid') paid[x.bookingId] = (paid[x.bookingId] || 0) + x.amount
+  }
+  return bookingsService.getAll()
+    .filter((b) => b.status === 'confirmed' || b.status === 'completed')
+    .reduce((sum, b) => sum + Math.max(0, b.totalAmount - (paid[b.id] || 0)), 0)
+}
+
 // Payment status for a booking, derived from total + what's been paid.
 // Returns 'paid' | 'deposit_paid' | 'unpaid'.
 export function deriveBookingPaymentStatus(bookingTotal, paid) {
@@ -74,9 +93,5 @@ export function refund(id, reason) {
 }
 
 export function reset() {
-  try {
-    localStorage.removeItem(STORAGE_KEY)
-  } catch {
-    // ignore
-  }
+  removeKey(STORAGE_KEY)
 }

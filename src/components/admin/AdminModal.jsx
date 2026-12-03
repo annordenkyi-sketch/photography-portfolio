@@ -1,10 +1,12 @@
 import { useEffect, useRef } from 'react'
 
-// Reusable native <dialog> wrapper for admin area modals.
+// Reusable native <dialog> wrapper for admin area modals. A modal <dialog>
+// keeps focus inside itself, closes on Escape (only the top-most one), and
+// returns focus to whatever opened it.
 // Important: we DO NOT call dialog.close() in the useEffect cleanup — doing so
 // queues an async `close` event that StrictMode's remount cycle will catch with
 // the next listener and unmount the modal (same bug fixed in BookingModal).
-export default function AdminModal({ onClose, children, labelledBy, size = 'default' }) {
+export default function AdminModal({ onClose, children, labelledBy, describedBy, size = 'default', className = '' }) {
   const dialogRef = useRef(null)
   const onCloseRef = useRef(onClose)
 
@@ -30,9 +32,10 @@ export default function AdminModal({ onClose, children, labelledBy, size = 'defa
   return (
     <dialog
       ref={dialogRef}
-      className={`admin-modal admin-modal--${size}`}
+      className={`admin-modal admin-modal--${size}${className ? ` ${className}` : ''}`}
       onClick={handleBackdropClick}
       aria-labelledby={labelledBy}
+      aria-describedby={describedBy}
     >
       {children}
     </dialog>

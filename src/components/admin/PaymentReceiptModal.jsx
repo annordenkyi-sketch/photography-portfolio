@@ -1,15 +1,14 @@
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
+import useDialogFocus from './useDialogFocus.js'
 import * as paymentsService from '../../services/paymentsService.js'
 import * as studioProfile from '../../services/studioProfileService.js'
+import { formatCedis, METHOD_LABEL, fromIsoDate } from '../../utils/adminFormat.js'
 
-const METHOD_LABEL = { cash: 'Cash', bank: 'Bank transfer', momo: 'MoMo', card: 'Card' }
-
-function formatCedis(n) {
-  return `₵${Number(n || 0).toLocaleString('en-GH')}`
-}
+// Payment timestamps are full ISO times; shoot dates are 'YYYY-MM-DD'.
 function formatDate(iso) {
-  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+  const d = iso.length === 10 ? fromIsoDate(iso) : new Date(iso)
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 function formatDateTime(iso) {
   const d = new Date(iso)
@@ -18,6 +17,9 @@ function formatDateTime(iso) {
 
 export default function PaymentReceiptModal({ payment, booking, onClose }) {
   const ref = useRef(null)
+  const sheetRef = useRef(null)
+  // Focus goes into the receipt and returns to "View receipt" on close.
+  useDialogFocus(sheetRef)
   const paidForBooking = booking ? paymentsService.getBookingPaid(booking.id) : 0
   const balance = booking ? Math.max(0, booking.totalAmount - paidForBooking) : 0
   const profile = studioProfile.getProfile()
@@ -37,11 +39,11 @@ export default function PaymentReceiptModal({ payment, booking, onClose }) {
   }
 
   return createPortal(
-    <div className="receipt-overlay" ref={ref} onClick={handleBackdrop} role="dialog" aria-modal="true">
-      <div className="receipt-sheet">
+    <div className="receipt-overlay" ref={ref} onClick={handleBackdrop} role="dialog" aria-modal="true" aria-labelledby="receipt-title">
+      <div className="receipt-sheet" ref={sheetRef} tabIndex={-1}>
         <div className="receipt-print-area">
           <header className="receipt-head">
-            <h2>{profile.name}</h2>
+            <h2 id="receipt-title">{profile.name}</h2>
             <p>Photography{profile.address ? ` · ${profile.address}` : ''}</p>
             {(profile.email || profile.phone) && (
               <p className="receipt-head-contact">

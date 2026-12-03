@@ -12,46 +12,31 @@ import defaultSettings from '../mock/slotSettings.js'
 import { refreshOnce, refreshSlotSettings, fallbackSlotCount } from './pricingRefresh.js'
 import defaultBlocks from '../mock/blockedDates.js'
 import * as bookingsService from './bookingsService.js'
+import { readJSON, writeJSON, removeKey } from './demoStorage.js'
 
 const SETTINGS_KEY = 'demo:slotSettings'
 const BLOCKS_KEY = 'demo:blockedDates'
 
 /* --- Settings persistence --------------------------------------------- */
 function loadSettings() {
-  try {
-    const raw = localStorage.getItem(SETTINGS_KEY)
-    if (raw) return refreshOnce(SETTINGS_KEY, JSON.parse(raw), (s) => refreshSlotSettings(s, defaultSettings))
-  } catch {
-    // fall through
-  }
-  return defaultSettings
+  const saved = readJSON(SETTINGS_KEY)
+  if (!saved || typeof saved !== 'object') return defaultSettings
+  return refreshOnce(SETTINGS_KEY, saved, (s) => refreshSlotSettings(s, defaultSettings))
 }
 
 function saveSettings(settings) {
-  try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings))
-  } catch {
-    /* ignore */
-  }
+  return writeJSON(SETTINGS_KEY, settings)
 }
 
 /* --- Block list persistence ------------------------------------------- */
+// Never edited in place: every change builds a new list and saves it.
 function loadBlocks() {
-  try {
-    const raw = localStorage.getItem(BLOCKS_KEY)
-    if (raw) return JSON.parse(raw)
-  } catch {
-    // fall through
-  }
-  return defaultBlocks
+  const saved = readJSON(BLOCKS_KEY)
+  return Array.isArray(saved) ? saved : defaultBlocks
 }
 
 function saveBlocks(blocks) {
-  try {
-    localStorage.setItem(BLOCKS_KEY, JSON.stringify(blocks))
-  } catch {
-    /* ignore */
-  }
+  return writeJSON(BLOCKS_KEY, blocks)
 }
 
 /* --- Public read API --------------------------------------------------- */
@@ -87,6 +72,13 @@ export function isWorkingDay(date) {
   return settings.workingDays.includes(day)
 }
 
+// Is this date before today (local time)?
+export function isPastDate(date) {
+  const now = new Date()
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  return date < today
+}
+
 export function getPackageSlotCount(packageName) {
   const settings = loadSettings()
   return settings.packageSlots?.[packageName] || fallbackSlotCount(packageName)
@@ -94,9 +86,7 @@ export function getPackageSlotCount(packageName) {
 
 /* --- Mutations: blocking ---------------------------------------------- */
 export function blockDay(date, reason = '') {
-  const blocks = loadBlocks().filter((b) => b.date !== date)
-  blocks.push({ date, slotIds: null, reason })
-  saveBlocks(blocks)
+  saveBlocks([...loadBlocks().filter((b) => b.date !== date), { date, slotIds: null, reason }])
 }
 
 export function unblockDay(date) {
@@ -107,24 +97,20 @@ export function blockSlot(date, slotId) {
   const blocks = loadBlocks()
   const existing = blocks.find((b) => b.date === date)
   if (existing && existing.slotIds === null) return // whole day already blocked
-  if (!existing) {
-    blocks.push({ date, slotIds: [slotId] })
-  } else if (!existing.slotIds.includes(slotId)) {
-    existing.slotIds = [...existing.slotIds, slotId]
-  }
-  saveBlocks(blocks)
+  if (existing?.slotIds.includes(slotId)) return
+  saveBlocks(existing
+    ? blocks.map((b) => (b.date === date ? { ...b, slotIds: [...b.slotIds, slotId] } : b))
+    : [...blocks, { date, slotIds: [slotId] }])
 }
 
 export function unblockSlot(date, slotId) {
   const blocks = loadBlocks()
   const existing = blocks.find((b) => b.date === date)
   if (!existing || existing.slotIds === null) return
-  existing.slotIds = existing.slotIds.filter((s) => s !== slotId)
-  if (existing.slotIds.length === 0) {
-    saveBlocks(blocks.filter((b) => b.date !== date))
-  } else {
-    saveBlocks(blocks)
-  }
+  const slotIds = existing.slotIds.filter((s) => s !== slotId)
+  saveBlocks(slotIds.length === 0
+    ? blocks.filter((b) => b.date !== date)
+    : blocks.map((b) => (b.date === date ? { ...b, slotIds } : b)))
 }
 
 /* --- Derived state ---------------------------------------------------- */
@@ -132,8 +118,10 @@ export function unblockSlot(date, slotId) {
 /**
  * Returns array of { slot, status, bookings[] } for every slot in settings
  * on the given date. Status is one of: available | pending | booked | blocked.
+ * `ignoreBookingId` leaves one booking out (e.g. while rescheduling it, its
+ * own slots count as free).
  */
-export function getDaySlotStatuses(date) {
+export function getDaySlotStatuses(date, { ignoreBookingId = null } = {}) {
   const settings = loadSettings()
   const bookings = bookingsService.getAll()
   const dayBlocked = isDayBlocked(date)
@@ -144,7 +132,7 @@ export function getDaySlotStatuses(date) {
       return { slot, status: 'blocked', bookings: [] }
     }
     const slotBookings = bookings.filter(
-      (b) => b.date === date && Array.isArray(b.slotIds) && b.slotIds.includes(slot.id),
+      (b) => b.id !== ignoreBookingId && b.date === date && Array.isArray(b.slotIds) && b.slotIds.includes(slot.id),
     )
     const confirmed = slotBookings.find((b) => b.status === 'confirmed' || b.status === 'completed')
     const pending = slotBookings.find((b) => b.status === 'pending')
@@ -158,9 +146,9 @@ export function getDaySlotStatuses(date) {
  * Short summary used by the month calendar: counts and whether the day is
  * fully blocked / fully booked / partially available.
  */
-export function getDayAvailability(date) {
+export function getDayAvailability(date, options) {
   if (!isWorkingDay(date)) return { kind: 'offday', total: 0, available: 0 }
-  const statuses = getDaySlotStatuses(date)
+  const statuses = getDaySlotStatuses(date, options)
   const total = statuses.length
   const blockedCount = statuses.filter((s) => s.status === 'blocked').length
   const available = statuses.filter((s) => s.status === 'available').length
@@ -173,11 +161,11 @@ export function getDayAvailability(date) {
 /**
  * Returns the list of starting slots on a date that have `slotsNeeded`
  * consecutive available slots. Used by the public booking picker and the
- * admin reschedule picker.
+ * admin add/reschedule pickers. Past dates have none.
  */
-export function getAvailableRuns(date, slotsNeeded = 1) {
-  if (!isWorkingDay(date) || isDayBlocked(date)) return []
-  const statuses = getDaySlotStatuses(date)
+export function getAvailableRuns(date, slotsNeeded = 1, options) {
+  if (isPastDate(date) || !isWorkingDay(date) || isDayBlocked(date)) return []
+  const statuses = getDaySlotStatuses(date, options)
   const runs = []
   for (let i = 0; i <= statuses.length - slotsNeeded; i++) {
     const chunk = statuses.slice(i, i + slotsNeeded)
@@ -198,11 +186,20 @@ export function isDateBookable(date, slotsNeeded = 1) {
   return getAvailableRuns(date, slotsNeeded).length > 0
 }
 
+/**
+ * Other active bookings already holding any of this booking's slots
+ * (used before accepting a request).
+ */
+export function findClashes(booking) {
+  return bookingsService.getAll().filter((b) => (
+    b.id !== booking.id
+    && (b.status === 'confirmed' || b.status === 'completed')
+    && b.date === booking.date
+    && (b.slotIds || []).some((s) => (booking.slotIds || []).includes(s))
+  ))
+}
+
 export function reset() {
-  try {
-    localStorage.removeItem(SETTINGS_KEY)
-    localStorage.removeItem(BLOCKS_KEY)
-  } catch {
-    /* ignore */
-  }
+  removeKey(SETTINGS_KEY)
+  removeKey(BLOCKS_KEY)
 }

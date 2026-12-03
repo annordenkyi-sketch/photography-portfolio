@@ -1,22 +1,16 @@
-// Admin-area imagery (login slideshow, dashboard welcome banner, etc.).
-// Reuses picsum.photos seeded URLs for the prototype so the demo works
-// without any file assets committed. Swap for local WebP files from
-// /src/assets/admin when the real portfolio is ready — see
-// /src/assets/admin/CREDITS.md.
+// Admin-area imagery: the photo beside the login form and the Dashboard
+// welcome banner. Both are photos from the studio's Portfolio (seed_22
+// "Graduates in kente stoles" and seed_6 "Beach silhouette at sunset"),
+// served from Unsplash's CDN as cropped WebP. Credited with the rest of the
+// Portfolio photos in src/assets/home/CREDITS.md.
 
-function pic(seed, w = 1920, h = 1080) {
-  return `https://picsum.photos/seed/${seed}/${w}/${h}`
-}
+const unsplash = (id, w, h) => `https://images.unsplash.com/${id}?w=${w}&h=${h}&q=78&fm=webp&auto=format&fit=crop`
 
-export const LOGIN_SLIDESHOW = [
-  { src: pic('perry-login-wedding'),   alt: 'Bride and groom portrait', category: 'Weddings' },
-  { src: pic('perry-login-portrait'),  alt: 'Studio portrait session',  category: 'Portraits' },
-  { src: pic('perry-login-event'),     alt: 'Candid event moment',      category: 'Events' },
-  { src: pic('perry-login-landscape'), alt: 'Coastal landscape',        category: 'Landscapes' },
-  { src: pic('perry-login-camera'),    alt: 'Studio camera setup',      category: 'Behind the lens' },
-]
+// Beside the login form (decorative).
+export const LOGIN_IMAGE = { src: unsplash('photo-1692883702706-a50fc21da44f', 1200, 1500) }
 
+// Dashboard welcome banner (decorative, text sits on the darker left side).
 export const DASHBOARD_WELCOME_IMAGE = {
-  src: pic('perry-dashboard-welcome', 1920, 600),
+  src: unsplash('photo-1623610641251-a3252bea79f6', 1920, 600),
   alt: '',
 }

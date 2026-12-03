@@ -1,38 +1,27 @@
 # Admin imagery — credits & provenance
 
-This folder holds admin-area photography for the production build.
+The admin area shows two photos, both from the studio's Portfolio set
+(defined in [../../data/adminImagery.js](../../data/adminImagery.js) and
+served from Unsplash's CDN as cropped WebP):
 
-## Current state (prototype)
+| Where | Portfolio photo | Photographer | Credit |
+| --- | --- | --- | --- |
+| Beside the login form | seed_22 "Graduates in kente stoles" | Raymond Owusu-Afriyie | listed in [../home/CREDITS.md](../home/CREDITS.md) |
+| Dashboard welcome banner | seed_6 "Beach silhouette at sunset" | David Emrich | listed in [../home/CREDITS.md](../home/CREDITS.md) |
 
-The admin login slideshow and dashboard welcome banner currently load
-seeded placeholder photos from **picsum.photos** (CC0, Public Domain) via
-remote URLs defined in [../data/adminImagery.js](../../data/adminImagery.js).
-No files are stored in this folder yet.
+Both are under the [Unsplash License](https://unsplash.com/license)
+(free to use; attribution appreciated, not required).
 
-## Replacing with real portfolio photos
+## Replacing them with the studio's own photos
 
-When Perry Studios' actual portfolio is ready, replace the picsum URLs
-with locally-hosted assets:
-
-1. Export 5 portfolio hero images at **1920×1080**, JPEG quality ~75.
-2. Convert to **WebP** (quality ~75) — use `cwebp`, Squoosh, or
-   Sharp:
-   ```
-   cwebp -q 75 input.jpg -o output.webp
-   ```
-3. Save as `login-01.webp` through `login-05.webp` in this folder.
-4. Export one dashboard banner image at **1920×600** → `dashboard.webp`.
-5. Update `src/data/adminImagery.js` to import the local files instead
-   of using the `pic()` helper, e.g.:
+1. Export the login photo at about **1200×1500** (portrait) and the
+   banner at **1920×600**, as WebP (quality ~75–80).
+2. Save them in this folder, e.g. `login.webp` and `dashboard.webp`.
+3. In `src/data/adminImagery.js`, import them instead of the Unsplash URLs:
    ```js
-   import login01 from '../assets/admin/login-01.webp'
-   export const LOGIN_SLIDESHOW = [{ src: login01, alt: '…', category: '…' }, …]
+   import login from '../assets/admin/login.webp'
+   import dashboard from '../assets/admin/dashboard.webp'
+   export const LOGIN_IMAGE = { src: login }
+   export const DASHBOARD_WELCOME_IMAGE = { src: dashboard, alt: '' }
    ```
-
-## Licensing notes
-
-- picsum.photos → CC0 (no attribution required).
-- When replacing with real work, confirm each photo has the right
-  license. For Unsplash/Pexels images, their standard licenses are
-  permissive but recommended attribution is good practice; append the
-  source URL beside each entry here.
+4. Update the table above.

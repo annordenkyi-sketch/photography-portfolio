@@ -34,6 +34,9 @@ export const homeContent = {
 
   testimonials: {
     heading: 'In their words',
+    // Shown under the heading: these reviews are samples for the demo, not
+    // from real clients. Remove once real reviews replace them.
+    note: 'Sample reviews, shown for this demo.',
     tagline: 'A few recent clients.',
     autoplayMs: 6500,
     // Each testimonial pairs a quote with an anonymous (face-less) stock
@@ -46,16 +49,16 @@ export const homeContent = {
     items: [
       {
         id: 't1',
-        quote: ' The whole experience was calm, considered, and the photos somehow feel more like us than our wedding video does.',
-        name: ' Nana & Kofi',
-        role: 'Wedding · La Palm Royal Beach',
+        quote: 'The whole experience was calm, considered, and the photos somehow feel more like us than our wedding video does.',
+        name: 'Nana & Kofi',
+        role: 'Wedding · Accra',
         image: 'https://images.unsplash.com/photo-1753996297177-a852d17fb202?w=800&h=800&q=80&fm=webp&auto=format&fit=crop',
         imageAlt: 'Silhouette of a couple at the beach during sunset.',
       },
       {
         id: 't2',
-        quote: ' Our team headshots finally match the quality of the work we do. Got the full gallery back inside a week.',
-        name: ' Esi Agyemang',
+        quote: 'Our team headshots finally match the quality of the work we do. Got the full gallery back inside a week.',
+        name: 'Esi Agyemang',
         role: 'Corporate portraits · Osu',
         image: 'https://images.unsplash.com/photo-1639161863028-1b3979c6001a?w=800&h=800&q=80&fm=webp&auto=format&fit=crop',
         imageAlt: 'Close-up of hands tying a necktie against a suit — a corporate portrait session detail.',
@@ -64,14 +67,14 @@ export const homeContent = {
         id: 't3',
         quote: 'Showed up early, directed us just enough, and sent sneak peeks the next day. Hiring again next Christmas.',
         name: 'Benjamin Osei',
-        role: 'Family event · Kempinski',
+        role: 'Family event · Accra',
         image: 'https://images.unsplash.com/photo-1746739802530-b490abdfc8e6?w=800&h=800&q=80&fm=webp&auto=format&fit=crop',
         imageAlt: 'An elegant banquet hall decorated for a formal event, with set tables and warm lighting.',
       },
       {
         id: 't4',
         quote: 'I was so nervous and he put me completely at ease — the maternity shots are everything I hoped for.',
-        name: ' Akosua Boateng',
+        name: 'Akosua Boateng',
         role: 'Maternity · Airport Residential',
         // Same photo as portfolio seed_10 ("Maternity shoot at sundown").
         image: 'https://images.unsplash.com/flagged/photo-1576011276208-39d066a314ba?w=800&h=800&q=80&fm=webp&auto=format&fit=crop',

@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import * as notificationsService from '../../services/notificationsService.js'
 import NotificationItem from '../../components/admin/NotificationItem.jsx'
+import { useDemoData } from '../../services/demoStorage.js'
+import { startOfDay } from '../../utils/adminFormat.js'
 
 const FILTERS = [
   { key: 'all', label: 'All' },
@@ -9,10 +11,6 @@ const FILTERS = [
   { key: 'bookings', label: 'Bookings' },
   { key: 'payments', label: 'Payments' },
 ]
-
-function startOfDay(d) {
-  const x = new Date(d); x.setHours(0, 0, 0, 0); return x
-}
 
 function groupByDay(list) {
   const today = startOfDay(new Date())
@@ -28,11 +26,11 @@ function groupByDay(list) {
 }
 
 export default function AdminNotifications() {
-  const [version, setVersion] = useState(0)
   const [filter, setFilter] = useState('all')
   const navigate = useNavigate()
 
-  const all = useMemo(() => notificationsService.getAll(), [version])
+  // Re-reads whenever notifications change (here, from the bell, or a toast).
+  const all = useDemoData(() => notificationsService.getAll())
 
   const filtered = useMemo(() => {
     switch (filter) {
@@ -58,12 +56,10 @@ export default function AdminNotifications() {
     } else if (n.targetType === 'payment' && n.targetId) {
       navigate(`/admin/payments?open=${n.targetId}`)
     }
-    setVersion((v) => v + 1)
   }
 
   function handleMarkAllRead() {
     notificationsService.markAllRead()
-    setVersion((v) => v + 1)
   }
 
   return (

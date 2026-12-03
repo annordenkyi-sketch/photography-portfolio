@@ -1,51 +1,126 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import * as studioProfile from '../services/studioProfileService.js'
 import * as contactService from '../services/contactService.js'
 import { useStudioProfile } from '../hooks/useStudioProfile.js'
+import { contactContent as C, PLACEHOLDERS } from '../data/contactContent.js'
 import PublicNav from '../components/PublicNav.jsx'
+import camPhoto1920 from '../assets/contact/hero-camera-1920.webp'
+import camPhoto1280 from '../assets/contact/hero-camera-1280.webp'
+import camPhoto800 from '../assets/contact/hero-camera-800.webp'
 
-// /contact — layout after the reference: a hero that fills the first
-// screen (photo, big see-through title, one line of text, animated
-// "Scroll down") → a narrow centred form with underline fields. The shared
-// menu sits over the hero, transparent, and becomes a solid dark bar once
-// the hero scrolls away (PublicNav `overHero`). No footer (the page ends
-// with the form).
+// /contact
 //
-// Hero motion: the photo settles from 1.08× to 1× (1.8s), then the title,
-// text and scroll cue rise in; the photo has a gentle parallax on scroll.
+// 1. Hero (dark, one screen): the camera photo with the heading above it and
+//    a "Get in touch" button under it; the header sits over the photo and
+//    turns solid once the hero scrolls away. No zoom, no scroll pinning.
+// 2. "Get in touch" (paper, under a soft wave): intro and a "Book a package
+//    instead" link, and the message form in a rounded card (on wide screens
+//    it rises into the hero). A small floating card with phone / email /
+//    location overlaps the form card's bottom edge. Phones: one column.
 //
-// The form posts to POST /api/contact (planned Go backend) through
-// contactService; if the server is offline the message is queued in
-// localStorage so the sender isn't blocked.
+// Motion: the hero fades in on load. As the section scrolls into view the
+// cards fade and rise (~0.7s, small stagger), and two faint amber glows
+// drift slowly behind the form. Transform and opacity only;
+// prefers-reduced-motion shows everything still.
 //
-// Motion: hero title, breadcrumb and scroll cue rise in; form fields fade up as they scroll into view; field underlines glow in
-// from the left on focus. CSS: CONTACT PAGE block in index.css. Reduced
-// motion keeps fades only (shared --pk-rise token drops to 0).
+// The form sends through contactService → Netlify Forms, which emails the
+// studio; nothing is stored in the visitor's browser. If sending fails the
+// visitor is told and can retry (or call). No footer on this page.
 
-// Hand holding a professional camera — rawkkim, Unsplash (CREDITS.md).
-// Original 4000×6000 (portrait): wide screens get a 16:10 crop centred on
-// the camera, portrait screens the full frame.
-const HERO_ID = 'photo-1760061398084-0ec65a992725'
-const heroWide = (w) =>
-  `https://images.unsplash.com/${HERO_ID}?w=${w}&h=${Math.round(w * 0.625)}&fit=crop&crop=focalpoint&fp-x=0.5&fp-y=0.5&q=80&fm=webp`
-const heroTall = (w) => `https://images.unsplash.com/${HERO_ID}?w=${w}&q=80&fm=webp`
-const HERO_WIDE_SRCSET = [960, 1440, 1920, 2400].map((w) => `${heroWide(w)} ${w}w`).join(', ')
-const HERO_TALL_SRCSET = [640, 960, 1280, 1600].map((w) => `${heroTall(w)} ${w}w`).join(', ')
-const HERO_ALT = 'A hand holding a professional camera with a large white telephoto lens'
+// The hero photo (Unsplash, free licence; see src/assets/contact/CREDITS.md):
+// a photographer in the dark holding a camera to their eye. 1920×1280,
+// stored as WebP at 800 / 1280 / 1920 wide.
+const CAM_SRC = camPhoto1280
+const CAM_SRCSET = `${camPhoto800} 800w, ${camPhoto1280} 1280w, ${camPhoto1920} 1920w`
+const CAM_SIZES = '(max-width: 760px) 185vw, min(140vw, 150vh)'
+const CAM_ALT = 'A photographer in the dark holding a camera up to their eye, the lens glowing teal and pointed straight at the viewer, with soft blue lights behind'
+
+// Where the camera sits in that photo, as fractions of its width/height.
+const CAM = {
+  ratio: 1920 / 1280,
+  lensX: 0.532, lensY: 0.4285, // lens centre (the backdrop's soft light sits here)
+  bodyX: 0.285, bodyW: 0.41, bodyTop: 0.264, bodyBottom: 0.844, // camera + hands
+}
+
+// Two columns (and the card rising into the hero) from this width up.
+const WIDE_MIN = 961
+
+const clampN = (min, v, max) => Math.min(max, Math.max(min, v))
+
+// Size the photo so heading, camera and button fit one screen below the
+// menu bar, stacked and centred, leaving room at the bottom for the form
+// card that rises into the hero on wide screens. The two gaps match the CSS
+// clamp()s on .ct-hero-copy (bottom) and .ct-hero-cta (top).
+function measure(section) {
+  const W = section.clientWidth
+  const H = section.clientHeight
+  const phone = W <= 760
+  const NAV = 84
+  // Room kept clear at the bottom: the wave divider, plus (wide screens)
+  // the form card rising into the hero.
+  const overlap = W >= WIDE_MIN ? Math.round(clampN(96, H * 0.13, 140)) : 48
+  const copyH = section.querySelector('.ct-hero-copy')?.offsetHeight || 120
+  const ctaH = section.querySelector('.ct-hero-cta')?.offsetHeight || 48
+  const gapA = clampN(16, H * 0.04, 40)
+  const gapB = clampN(20, H * 0.05, 48)
+  const bodyFrac = CAM.bodyBottom - CAM.bodyTop
+  const room = H - NAV - overlap - copyH - gapA - gapB - ctaH - 16
+  const bodyPx = Math.max(120, Math.min((phone ? 0.34 : 0.46) * H, room))
+  const imgW = Math.min(((phone ? 0.84 : 0.6) * W) / CAM.bodyW, (bodyPx * CAM.ratio) / bodyFrac)
+  const imgH = imgW / CAM.ratio
+  const stack = copyH + gapA + bodyFrac * imgH + gapB + ctaH
+  const bodyTopPx = NAV + Math.max(0, (H - NAV - overlap - stack) / 2) + copyH + gapA
+  const y = bodyTopPx - CAM.bodyTop * imgH
+  const x = W / 2 - (CAM.bodyX + CAM.bodyW / 2) * imgW
+  return {
+    overlap, x, y, imgW, imgH,
+    lx: x + CAM.lensX * imgW,
+    ly: y + CAM.lensY * imgH,
+    top: y + CAM.bodyTop * imgH,
+    bottom: y + CAM.bodyBottom * imgH,
+  }
+}
+
+function applyGeometry(section, page) {
+  const g = measure(section)
+  const s = section.style
+  s.setProperty('--cam-x', `${g.x}px`)
+  s.setProperty('--cam-y', `${g.y}px`)
+  s.setProperty('--cam-w', `${g.imgW}px`)
+  s.setProperty('--cam-h', `${g.imgH}px`)
+  s.setProperty('--lx', `${g.lx}px`)
+  s.setProperty('--ly', `${g.ly}px`)
+  s.setProperty('--cam-top', `${g.top}px`)
+  s.setProperty('--cam-bottom', `${g.bottom}px`)
+  page?.style.setProperty('--ct-overlap', `${g.overlap}px`)
+}
+
+const reducedMotion = () =>
+  typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+const SHOOT_TYPES = ['Portrait', 'Wedding', 'Graduation', 'Event', 'Maternity', 'Family', 'Other']
+
+function todayIso() {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
 
 // Same wording as contactService's checks, plus the phone number.
-function validate({ name, phone, email, message }) {
+function validate({ name, phone, email, message, preferredDate }) {
   const errors = {}
   if (!name.trim()) errors.name = 'Please enter your name.'
   if (!phone.trim()) errors.phone = 'Please enter your phone number.'
   else if (!/^\+?\d[\d\s()-]{7,}$/.test(phone.trim())) errors.phone = 'Please enter a valid number with country code, e.g. +233 20 123 4567.'
   // Email is optional (as in the booking form); checked only when given.
   if (email.trim() && !/^\S+@\S+\.\S+$/.test(email.trim())) errors.email = 'Please enter a valid email address.'
+  if (preferredDate && preferredDate < todayIso()) errors.preferredDate = 'Please pick a date from today onwards.'
   if (!message.trim()) errors.message = 'Please write a short message.'
   return errors
 }
 
-const EMPTY = { name: '', phone: '', email: '', message: '' }
+const FIELD_ORDER = ['name', 'phone', 'email', 'shootType', 'preferredDate', 'location', 'message']
+const EMPTY = { name: '', phone: '', email: '', shootType: '', preferredDate: '', location: '', message: '' }
 
 export default function Contact() {
   const profile = useStudioProfile()
@@ -53,33 +128,44 @@ export default function Contact() {
   const [errors, setErrors] = useState({})
   const [touched, setTouched] = useState({})
   const [status, setStatus] = useState('idle') // 'idle'|'submitting'|'success'|'error'
-  const [deliveryNote, setDeliveryNote] = useState(null)
-  const successHeadingRef = useRef(null)
-  const heroRef = useRef(null)
-  const mediaRef = useRef(null)
 
-  // Gentle parallax: the hero photo moves at ~70% of the scroll speed
-  // (shifted down by 30% of the scroll) while the hero is on screen.
-  // Off under reduced motion. Transform only, one rAF per frame.
-  useEffect(() => {
-    const media = mediaRef.current
-    const hero = heroRef.current
-    if (!media || !hero) return undefined
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined
-    let frame = 0
-    const update = () => {
-      frame = 0
-      const y = window.scrollY
-      if (y > hero.offsetHeight) return
-      media.style.transform = `translate3d(0, ${Math.round(y * 0.3)}px, 0)`
-    }
-    const onScroll = () => { if (!frame) frame = requestAnimationFrame(update) }
+  const pageRef = useRef(null)
+  const heroRef = useRef(null)
+  const touchRef = useRef(null)
+  const touchTitleRef = useRef(null)
+  const successHeadingRef = useRef(null)
+  const refocusFormRef = useRef(false)
+
+  // Hero geometry: place the photo before first paint and on resize.
+  useLayoutEffect(() => {
+    const section = heroRef.current
+    if (!section) return undefined
+    const update = () => applyGeometry(section, pageRef.current)
     update()
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => {
-      window.removeEventListener('scroll', onScroll)
-      if (frame) cancelAnimationFrame(frame)
+    window.addEventListener('resize', update)
+    // The heading's height can change once the web font arrives.
+    document.fonts?.ready?.then(update).catch(() => {})
+    return () => window.removeEventListener('resize', update)
+  }, [])
+
+  // Fade-and-rise as each piece of the "Get in touch" section scrolls in.
+  useEffect(() => {
+    const root = touchRef.current
+    if (!root) return undefined
+    const items = [...root.querySelectorAll('.ct-rv')]
+    if (reducedMotion() || typeof IntersectionObserver === 'undefined') {
+      items.forEach((el) => el.classList.add('is-visible'))
+      return undefined
     }
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return
+        entry.target.classList.add('is-visible')
+        io.unobserve(entry.target)
+      })
+    }, { rootMargin: '0px 0px -8% 0px', threshold: 0.12 })
+    items.forEach((el) => io.observe(el))
+    return () => io.disconnect()
   }, [])
 
   useEffect(() => {
@@ -88,37 +174,27 @@ export default function Contact() {
     return () => { document.title = prev }
   }, [profile.name])
 
-  // Move focus into the success message when it appears.
+  // Sent: move focus to the thank-you. "Send another message": back to the
+  // first field.
   useEffect(() => {
     if (status === 'success') successHeadingRef.current?.focus()
-  }, [status])
-
-  // Fade elements up as they scroll into view. Re-runs when the form is
-  // swapped for the success message (and back).
-  useEffect(() => {
-    const els = document.querySelectorAll('.ct-reveal:not(.is-visible)')
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (reduced || typeof IntersectionObserver === 'undefined') {
-      els.forEach((el) => el.classList.add('is-visible'))
-      return undefined
+    if (status === 'idle' && refocusFormRef.current) {
+      refocusFormRef.current = false
+      document.getElementById('contact-name')?.focus()
     }
-    const io = new IntersectionObserver((entries) => {
-      let step = 0
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue
-        entry.target.style.setProperty('--ct-delay', `${Math.min(step, 6) * 80}ms`)
-        entry.target.classList.add('is-visible')
-        io.unobserve(entry.target)
-        step += 1
-      }
-    }, { threshold: 0.15, rootMargin: '0px 0px -40px 0px' })
-    els.forEach((el) => io.observe(el))
-    return () => io.disconnect()
   }, [status])
 
-  // The success message names the reply address only once a real email is
-  // saved in Admin → Settings (the built-in default is a placeholder).
-  const realEmail = studioProfile.realContact(profile).email
+  // Phone is always shown (the built-in one is the demo number); email only
+  // once a real one is set, otherwise a bracketed placeholder.
+  const { email: realEmail, phone: realPhone } = studioProfile.realContact(profile)
+
+  function goToForm(e) {
+    e.preventDefault()
+    const target = touchRef.current
+    if (!target) return
+    target.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' })
+    touchTitleRef.current?.focus({ preventScroll: true })
+  }
 
   function handleChange(e) {
     const { name, value } = e.target
@@ -136,10 +212,14 @@ export default function Contact() {
   }
 
   function handleBlur(e) {
-    const { name } = e.target
+    const { name, value } = e.target
+    // Leaving an empty field doesn't flag it; required fields are checked
+    // on Send.
+    if (!value.trim() && !errors[name]) return
     setTouched((t) => ({ ...t, [name]: true }))
     const msg = validate(values)[name]
     setErrors((prev) => {
+      if ((prev[name] || undefined) === msg) return prev
       const out = { ...prev }
       if (msg) out[name] = msg
       else delete out[name]
@@ -151,11 +231,11 @@ export default function Contact() {
     e.preventDefault()
     if (status === 'submitting') return
     const local = validate(values)
-    setTouched({ name: true, phone: true, email: true, message: true })
+    setTouched(Object.fromEntries(FIELD_ORDER.map((f) => [f, true])))
     if (Object.keys(local).length) {
       setErrors(local)
       setStatus('idle')
-      const first = ['name', 'phone', 'email', 'message'].find((f) => local[f])
+      const first = FIELD_ORDER.find((f) => local[f])
       document.getElementById(`contact-${first}`)?.focus()
       return
     }
@@ -165,15 +245,13 @@ export default function Contact() {
       name: values.name,
       phone: values.phone,
       email: values.email,
+      shootType: values.shootType,
+      preferredDate: values.preferredDate,
+      location: values.location,
       message: values.message,
     })
     if (result.ok) {
       setStatus('success')
-      setDeliveryNote(
-        result.delivery === 'queued'
-          ? 'The message service is offline right now, so your message is saved and will be delivered as soon as it’s back.'
-          : null,
-      )
       setValues(EMPTY)
       setTouched({})
     } else {
@@ -182,12 +260,12 @@ export default function Contact() {
     }
   }
 
-  function startOver() {
+  function sendAnother() {
+    refocusFormRef.current = true
     setStatus('idle')
-    setDeliveryNote(null)
   }
 
-  const field = (name) => ({
+  const control = (name, extra = {}) => ({
     id: `contact-${name}`,
     name,
     value: values[name],
@@ -195,121 +273,226 @@ export default function Contact() {
     onBlur: handleBlur,
     'aria-invalid': errors[name] ? true : undefined,
     'aria-describedby': errors[name] ? `contact-${name}-err` : undefined,
+    ...extra,
   })
 
-  return (
-    <div className="xoon-shell" id="top">
-      <a href="#main" className="xoon-skip">Skip to content</a>
-      {/* Preload the hero photo (matching variant per orientation).
-          rel="preload" is allowed in <body>; browsers start the fetch as
-          soon as the page renders. */}
-      <link rel="preload" as="image" type="image/webp" media="(orientation: portrait)" imageSrcSet={HERO_TALL_SRCSET} imageSizes="100vw" fetchPriority="high" />
-      <link rel="preload" as="image" type="image/webp" media="(orientation: landscape)" imageSrcSet={HERO_WIDE_SRCSET} imageSizes="100vw" fetchPriority="high" />
+  // One field: short label above, control, small inline error under it.
+  const field = (name, label, input, { required = false, wide = false } = {}) => (
+    <div className={`ct-f${wide ? ' ct-f--wide' : ''}${errors[name] ? ' has-error' : ''}`}>
+      <label htmlFor={`contact-${name}`}>
+        {label}
+        {required
+          ? <span className="ct-req" aria-hidden="true"> *</span>
+          : <span className="ct-opt"> &middot; optional</span>}
+      </label>
+      {input}
+      {errors[name] && <p id={`contact-${name}-err`} className="ct-err">{errors[name]}</p>}
+    </div>
+  )
 
-      {/* Transparent over the hero; turns into a solid bar after it. */}
+  // One contact pill: round icon + text. A link when there's somewhere to
+  // go, plain text otherwise (bracketed placeholders are muted).
+  const pill = ({ key, label, Icon, text, href, placeholder = false }) => (
+    <li key={key}>
+      {href ? (
+        <a className="ct-pill" href={href}>
+          <span className="ct-pill-icon"><Icon /></span>
+          <span><span className="ct-sr">{label}: </span>{text}</span>
+        </a>
+      ) : (
+        <span className={`ct-pill${placeholder ? ' is-placeholder' : ''}`}>
+          <span className="ct-pill-icon"><Icon /></span>
+          <span><span className="ct-sr">{label}: </span>{text}</span>
+        </span>
+      )}
+    </li>
+  )
+
+  // Floating card: phone, email, location.
+  const direct = [
+    realPhone && { key: 'phone', label: C.info.labels.phone, Icon: PhoneIcon, text: realPhone, href: `tel:${realPhone.replace(/\s+/g, '')}` },
+    realEmail
+      ? { key: 'email', label: C.info.labels.email, Icon: MailIcon, text: <>{realEmail.split('@')[0]}<wbr />@{realEmail.split('@')[1]}</>, href: `mailto:${realEmail}` }
+      : { key: 'email', label: C.info.labels.email, Icon: MailIcon, text: PLACEHOLDERS.email, placeholder: true },
+    profile.address && { key: 'studio', label: C.info.labels.studio, Icon: PinIcon, text: profile.address },
+  ].filter(Boolean)
+
+  return (
+    <div className="xoon-shell ct-page" id="top" ref={pageRef}>
+      <a href="#main" className="xoon-skip">Skip to content</a>
+      {/* Start fetching the camera photo (WebP) as soon as the page renders. */}
+      <link rel="preload" as="image" type="image/webp" imageSrcSet={CAM_SRCSET} imageSizes={CAM_SIZES} fetchPriority="high" />
+
+      {/* Transparent over the photo; turns solid once the hero scrolls away. */}
       <PublicNav overHero heroRef={heroRef} />
 
-      {/* ---------- Hero (fills the first screen) ---------- */}
-      <header className="ct-hero" ref={heroRef}>
-        {/* Parallax layer (moved in JS) → settle-zoom on the image (CSS) */}
-        <div className="ct-hero-media" ref={mediaRef}>
-          <picture>
-            <source media="(orientation: portrait)" type="image/webp" srcSet={HERO_TALL_SRCSET} sizes="100vw" />
-            <source type="image/webp" srcSet={HERO_WIDE_SRCSET} sizes="100vw" />
-            <img
-              className="ct-hero-img"
-              src={heroWide(1920)}
-              alt={HERO_ALT}
-              width="1920"
-              height="1200"
-              fetchPriority="high"
-              decoding="async"
-            />
-          </picture>
-        </div>
-        <div className="ct-hero-scrim" aria-hidden="true" />
-        <div className="ct-hero-content">
-          <h1 className="ct-hero-title ct-in" style={{ '--ct-delay': '600ms' }}>Get in touch</h1>
-        </div>
-        <a href="#contact-form" className="ct-scroll ct-in" style={{ '--ct-delay': '960ms' }}>
-          <span className="ct-scroll-track" aria-hidden="true"><span className="ct-scroll-dot" /></span>
-          <span>Scroll down</span>
-        </a>
-      </header>
+      <main id="main">
+        {/* ---------- 1. Hero ---------- */}
+        <section className="ct-hero" ref={heroRef} aria-labelledby="ct-hero-title">
+          <div className="ct-hero-bg" aria-hidden="true" />
+          <img
+            className="ct-hero-img"
+            src={CAM_SRC}
+            srcSet={CAM_SRCSET}
+            sizes={CAM_SIZES}
+            alt={CAM_ALT}
+            width="1920"
+            height="1280"
+            fetchPriority="high"
+            decoding="async"
+          />
+          <div className="ct-hero-copy">
+            <h1 id="ct-hero-title" className="ct-in" style={{ '--ct-delay': '250ms' }}>{C.hero.title}</h1>
+          </div>
+          <div className="ct-hero-cta">
+            <a href="#get-in-touch" className="xoon-btn ct-in" style={{ '--ct-delay': '450ms' }} onClick={goToForm}>
+              {C.hero.cta}
+            </a>
+          </div>
+        </section>
 
-      <main id="main" className="ct-main">
-        {/* ---------- Form ---------- */}
-        <section id="contact-form" className="ct-section ct-form-section" aria-labelledby="form-head">
-          {status === 'success' ? (
-            <div className="ct-success ct-in" role="status">
-              <svg className="ct-success-icon" viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="10" />
-                <path d="M7.5 12.5l3 3 6-6.5" />
-              </svg>
-              <h2 id="form-head" ref={successHeadingRef} tabIndex={-1}>Message sent &mdash; thank you.</h2>
-              <p>
-                I&rsquo;ll get back to you within 48 hours
-                {realEmail ? <> from <strong>{realEmail}</strong></> : null}.
-              </p>
-              {deliveryNote && <p className="ct-note">{deliveryNote}</p>}
-              <button type="button" className="ct-submit" onClick={startOver}>Send another message</button>
+        {/* ---------- 2. Get in touch: details | form card ---------- */}
+        <section
+          id="get-in-touch"
+          className="ct-touch"
+          ref={touchRef}
+          aria-labelledby="ct-touch-title"
+        >
+          {/* Soft wave instead of a straight edge between hero and section */}
+          <svg className="ct-wave" viewBox="0 0 1440 120" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+            <path d="M0 70C180 112 360 118 560 86S920 10 1120 26 1360 84 1440 92V120H0Z" />
+          </svg>
+
+          <div className="ct-touch-inner">
+            <div className="ct-intro">
+              <p className="ct-eyebrow ct-rv" style={{ '--ct-i': 0 }}>{C.info.eyebrow}</p>
+              <h2 id="ct-touch-title" className="ct-title ct-rv" style={{ '--ct-i': 1 }} ref={touchTitleRef} tabIndex={-1}>
+                {C.info.title}
+              </h2>
+              <p className="ct-lead ct-rv" style={{ '--ct-i': 2 }}>{C.info.lead}</p>
             </div>
-          ) : (
-            <>
-              <div className="ct-head ct-reveal">
-                <h2 id="form-head">Send a message</h2>
-                <p>Fields marked * are required.</p>
+
+            <div className="ct-more">
+              <p className="ct-pkg ct-rv" style={{ '--ct-i': 3 }}>
+                <Link to="/packages" className="ct-pkg-link">
+                  {C.info.packageLink} <span aria-hidden="true">→</span>
+                </Link>
+              </p>
+            </div>
+
+            <div className="ct-form-wrap">
+              {/* Two faint amber glows behind the card */}
+              <span className="ct-glow ct-glow--a" aria-hidden="true" />
+              <span className="ct-glow ct-glow--b" aria-hidden="true" />
+
+              <div className="ct-card ct-rv" style={{ '--ct-i': 1 }}>
+                {status === 'success' ? (
+                  <div className="ct-done" role="status">
+                    <svg className="ct-done-icon" viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="10" />
+                      <path d="M7.5 12.5l3 3 6-6.5" />
+                    </svg>
+                    <h2 ref={successHeadingRef} tabIndex={-1}>{C.form.sentTitle}</h2>
+                    <p>
+                      {C.form.sentBody}
+                      {realEmail ? <> from <strong>{realEmail}</strong></> : null}.
+                    </p>
+                    <button type="button" className="ct-btn ct-send" onClick={sendAnother}>{C.form.sendAnother}</button>
+                  </div>
+                ) : (
+                  <>
+                    <header className="ct-card-head">
+                      <h2 id="ct-form-title">{C.form.title}</h2>
+                      <p>{C.form.sub}</p>
+                    </header>
+
+                    {(errors.form || status === 'error') && (
+                      <p className="ct-banner" role="alert">
+                        {errors.form || C.form.error}
+                        {realPhone && <> You can also call <a href={`tel:${realPhone.replace(/\s+/g, '')}`}>{realPhone}</a>.</>}
+                      </p>
+                    )}
+
+                    <form className="ct-form" noValidate onSubmit={handleSubmit} aria-labelledby="ct-form-title">
+                      {field('name', 'Full name',
+                        <input type="text" autoComplete="name" placeholder="e.g. Ama Mensah" {...control('name', { 'aria-required': true })} />,
+                        { required: true })}
+                      {field('phone', 'Phone',
+                        <input type="tel" inputMode="tel" autoComplete="tel" placeholder="+233 20 123 4567" {...control('phone', { 'aria-required': true })} />,
+                        { required: true })}
+                      {field('email', 'Email',
+                        <input type="email" autoComplete="email" placeholder="you@example.com" {...control('email')} />)}
+                      {field('shootType', 'Shoot type',
+                        <span className="ct-select">
+                          <select {...control('shootType')}>
+                            <option value="">Choose one</option>
+                            {SHOOT_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+                          </select>
+                          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="m6 9 6 6 6-6" />
+                          </svg>
+                        </span>)}
+                      {field('preferredDate', 'Preferred date',
+                        <input type="date" min={todayIso()} {...control('preferredDate')} />)}
+                      {field('location', 'Location',
+                        <input type="text" autoComplete="address-level2" placeholder="e.g. East Legon, Accra" {...control('location')} />)}
+                      {field('message', 'Message',
+                        <textarea rows="4" placeholder="The occasion, timings, anything I should know." {...control('message', { 'aria-required': true })} />,
+                        { required: true, wide: true })}
+
+                      <div className="ct-form-foot">
+                        <button type="submit" className="ct-btn ct-send" disabled={status === 'submitting'}>
+                          {status === 'submitting' ? C.form.sending : C.form.send}
+                        </button>
+                      </div>
+                    </form>
+                  </>
+                )}
               </div>
 
-              {(errors.form || status === 'error') && (
-                <p className="ct-banner" role="alert">
-                  {errors.form || 'I couldn’t send that just now. Please check the fields and try again.'}
-                </p>
-              )}
-
-              <form className="ct-form" noValidate onSubmit={handleSubmit}>
-                <div className={`ct-field ct-reveal${errors.name ? ' has-error' : ''}`}>
-                  <label htmlFor="contact-name">Your name <span aria-hidden="true">*</span></label>
-                  <input type="text" autoComplete="name" placeholder="Enter your full name" {...field('name')} />
-                  <span className="ct-underline" aria-hidden="true" />
-                  {errors.name && <p id="contact-name-err" className="ct-error">{errors.name}</p>}
-                </div>
-
-                <div className={`ct-field ct-reveal${errors.phone ? ' has-error' : ''}`}>
-                  <label htmlFor="contact-phone">Phone number <span aria-hidden="true">*</span></label>
-                  <input type="tel" inputMode="tel" autoComplete="tel" placeholder="+233 20 123 4567" {...field('phone')} />
-                  <span className="ct-underline" aria-hidden="true" />
-                  {errors.phone
-                    ? <p id="contact-phone-err" className="ct-error">{errors.phone}</p>
-                    : <p className="ct-hint">Start with your country code, e.g. +233 for Ghana.</p>}
-                </div>
-
-                <div className={`ct-field ct-reveal${errors.email ? ' has-error' : ''}`}>
-                  <label htmlFor="contact-email">Email address <span className="ct-optional">(optional)</span></label>
-                  <input type="email" autoComplete="email" placeholder="your.email@example.com" {...field('email')} />
-                  <span className="ct-underline" aria-hidden="true" />
-                  {errors.email
-                    ? <p id="contact-email-err" className="ct-error">{errors.email}</p>
-                    : <p className="ct-hint">Or leave it blank and I&rsquo;ll reply by phone or WhatsApp.</p>}
-                </div>
-
-                <div className={`ct-field ct-reveal${errors.message ? ' has-error' : ''}`}>
-                  <label htmlFor="contact-message">Message <span aria-hidden="true">*</span></label>
-                  <textarea rows="5" placeholder="Tell me about your shoot: the occasion, date and location." {...field('message')} />
-                  <span className="ct-underline" aria-hidden="true" />
-                  {errors.message && <p id="contact-message-err" className="ct-error">{errors.message}</p>}
-                </div>
-
-                <div className="ct-actions ct-reveal">
-                  <button type="submit" className="ct-submit" disabled={status === 'submitting'}>
-                    {status === 'submitting' ? 'Sending…' : 'Send message'}
-                  </button>
-                </div>
-              </form>
-            </>
-          )}
+              {/* Floating card over the form card's bottom edge */}
+              <address className="ct-float ct-rv" style={{ '--ct-i': 4 }}>
+                <p className="ct-float-title">{C.info.direct}</p>
+                <ul className="ct-pills ct-pills--stack">
+                  {direct.map(pill)}
+                </ul>
+              </address>
+            </div>
+          </div>
         </section>
       </main>
     </div>
+  )
+}
+
+// Outlined line icons for the contact pills (stroke = currentColor).
+function Svg({ children }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      {children}
+    </svg>
+  )
+}
+function PhoneIcon() {
+  return (
+    <Svg>
+      <path d="M5 4h3.5l1.5 4-2 1.5a11 11 0 0 0 6.5 6.5l1.5-2 4 1.5V19a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2Z" />
+    </Svg>
+  )
+}
+function MailIcon() {
+  return (
+    <Svg>
+      <rect x="3" y="5" width="18" height="14" rx="3" />
+      <path d="m4 7 8 6 8-6" />
+    </Svg>
+  )
+}
+function PinIcon() {
+  return (
+    <Svg>
+      <path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21Z" />
+      <circle cx="12" cy="9.5" r="2.5" />
+    </Svg>
   )
 }

@@ -1,4 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useLocation } from 'react-router-dom'
+import useToast from '../../components/admin/useToast.jsx'
+import useConfirm from '../../components/admin/useConfirm.jsx'
 import * as authService from '../../services/authService.js'
 import * as studioProfile from '../../services/studioProfileService.js'
 import * as bookingsService from '../../services/bookingsService.js'
@@ -14,29 +17,35 @@ function formatDateTime(iso) {
 }
 
 export default function AdminSettings() {
-  const [toast, setToast] = useState('')
+  const [toast, showToast] = useToast()
+  const [confirmDialog, confirm] = useConfirm()
+  const { hash } = useLocation()
 
-  function showToast(msg) {
-    setToast(msg)
-    window.clearTimeout(showToast._t)
-    showToast._t = window.setTimeout(() => setToast(''), 3500)
-  }
+  // /admin/settings#demo-data (the sidebar's demo note) scrolls to that card.
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' })
+  }, [hash])
 
   return (
     <div className="admin-settings-page">
-      <StudioProfileCard onSaved={showToast} />
-      <AccountSecurityCard onSaved={showToast} />
-      <DemoDataCard onDone={showToast} />
-      {toast && (
-        <div className="admin-toast" role="status" aria-live="polite">{toast}</div>
-      )}
+      <header className="admin-page-heading">
+        <div>
+          <h1>Settings</h1>
+          <p>Studio profile, your account, and the demo data.</p>
+        </div>
+      </header>
+      <StudioProfileCard onSaved={showToast} confirm={confirm} />
+      <AccountSecurityCard onSaved={showToast} confirm={confirm} />
+      <DemoDataCard onDone={showToast} confirm={confirm} />
+      {confirmDialog}
+      {toast}
     </div>
   )
 }
 
 /* --- Studio profile ---------------------------------------------------- */
 
-function StudioProfileCard({ onSaved }) {
+function StudioProfileCard({ onSaved, confirm }) {
   const current = studioProfile.getProfile()
   const [form, setForm] = useState(current)
   const [saving, setSaving] = useState(false)
@@ -67,8 +76,14 @@ function StudioProfileCard({ onSaved }) {
     onSaved('Studio profile saved.')
   }
 
-  function handleRevert() {
-    if (!window.confirm('Revert all profile fields to the defaults?')) return
+  async function handleRevert() {
+    const ok = await confirm({
+      title: 'Revert the studio profile?',
+      message: 'Every profile field goes back to the default. Your account and demo data aren’t affected.',
+      confirmLabel: 'Revert',
+      danger: true,
+    })
+    if (!ok) return
     studioProfile.reset()
     setForm(studioProfile.getProfile())
     onSaved('Studio profile reset.')
@@ -140,7 +155,7 @@ function StudioProfileCard({ onSaved }) {
 
 /* --- Account & security ----------------------------------------------- */
 
-function AccountSecurityCard({ onSaved }) {
+function AccountSecurityCard({ onSaved, confirm }) {
   const creds = authService.getCredentials()
   const lastLogin = authService.getLastLogin()
   const [email, setEmail] = useState(creds.email)
@@ -183,8 +198,13 @@ function AccountSecurityCard({ onSaved }) {
     }
   }
 
-  function handleLogoutAll() {
-    if (!window.confirm('Log out of this device? In the demo, this ends the current session.')) return
+  async function handleLogoutAll() {
+    const ok = await confirm({
+      title: 'Log out of this device?',
+      message: 'In the demo, this ends the current session.',
+      confirmLabel: 'Log out',
+    })
+    if (!ok) return
     authService.logout()
     window.location.href = '/admin/login'
   }
@@ -267,11 +287,14 @@ function AccountSecurityCard({ onSaved }) {
 
 /* --- Demo data -------------------------------------------------------- */
 
-function DemoDataCard({ onDone }) {
+function DemoDataCard({ onDone, confirm }) {
   async function handleReset() {
-    const ok = window.confirm(
-      'Reset all demo data? This clears bookings, payments, notifications, slot settings, date blocks, uploaded photos, studio profile, and admin credential overrides.',
-    )
+    const ok = await confirm({
+      title: 'Reset all demo data?',
+      message: 'This clears bookings, payments, notifications, slot settings, date blocks, uploaded photos, the studio profile and any changed login details. It can’t be undone.',
+      confirmLabel: 'Reset demo data',
+      danger: true,
+    })
     if (!ok) return
     bookingsService.reset()
     paymentsService.reset()
@@ -285,11 +308,13 @@ function DemoDataCard({ onDone }) {
   }
 
   return (
-    <section className="settings-card">
+    <section className="settings-card" id="demo-data">
       <header className="settings-card-header">
         <h2>Demo data</h2>
         <p>
-          Changes you make during the demo are saved in this browser only. Reset to the seed state at any time.
+          Changes you make during the demo are saved in this browser only. The sample bookings,
+          payments and notifications are dated around today and refresh each day; anything you
+          add yourself is kept. Reset to the starting state at any time.
         </p>
       </header>
       <div className="settings-form-actions">
