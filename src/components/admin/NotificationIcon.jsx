@@ -16,6 +16,7 @@ const ICONS = {
   payment_received: MoneyIcon,
   booking_cancelled: CrossIcon,
   shoot_tomorrow: ClockIcon,
+  payment_failed: CrossIcon,
 }
 
 function base(size) {

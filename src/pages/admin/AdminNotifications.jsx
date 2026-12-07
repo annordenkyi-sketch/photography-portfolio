@@ -39,7 +39,7 @@ export default function AdminNotifications() {
       case 'bookings':
         return all.filter((n) => n.type === 'new_booking' || n.type === 'booking_cancelled' || n.type === 'shoot_tomorrow')
       case 'payments':
-        return all.filter((n) => n.type === 'payment_received')
+        return all.filter((n) => n.type === 'payment_received' || n.type === 'payment_failed')
       case 'all':
       default:
         return all

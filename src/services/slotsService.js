@@ -12,6 +12,7 @@ import defaultSettings from '../mock/slotSettings.js'
 import { refreshOnce, refreshSlotSettings, fallbackSlotCount } from './pricingRefresh.js'
 import defaultBlocks from '../mock/blockedDates.js'
 import * as bookingsService from './bookingsService.js'
+import * as paymentsService from './paymentsService.js'
 import { readJSON, writeJSON, removeKey } from './demoStorage.js'
 
 const SETTINGS_KEY = 'demo:slotSettings'
@@ -115,6 +116,13 @@ export function unblockSlot(date, slotId) {
 
 /* --- Derived state ---------------------------------------------------- */
 
+// A booking that firmly holds its slot: confirmed/completed, or pending with
+// a paid deposit (the visitor paid online; the owner still confirms).
+function holdsFirmly(b) {
+  return b.status === 'confirmed' || b.status === 'completed'
+    || (b.status === 'pending' && paymentsService.getBookingPaid(b.id) > 0)
+}
+
 /**
  * Returns array of { slot, status, bookings[] } for every slot in settings
  * on the given date. Status is one of: available | pending | booked | blocked.
@@ -134,7 +142,7 @@ export function getDaySlotStatuses(date, { ignoreBookingId = null } = {}) {
     const slotBookings = bookings.filter(
       (b) => b.id !== ignoreBookingId && b.date === date && Array.isArray(b.slotIds) && b.slotIds.includes(slot.id),
     )
-    const confirmed = slotBookings.find((b) => b.status === 'confirmed' || b.status === 'completed')
+    const confirmed = slotBookings.find(holdsFirmly)
     const pending = slotBookings.find((b) => b.status === 'pending')
     if (confirmed) return { slot, status: 'booked', bookings: [confirmed] }
     if (pending) return { slot, status: 'pending', bookings: [pending] }
@@ -193,7 +201,7 @@ export function isDateBookable(date, slotsNeeded = 1) {
 export function findClashes(booking) {
   return bookingsService.getAll().filter((b) => (
     b.id !== booking.id
-    && (b.status === 'confirmed' || b.status === 'completed')
+    && holdsFirmly(b)
     && b.date === booking.date
     && (b.slotIds || []).some((s) => (booking.slotIds || []).includes(s))
   ))

@@ -9,6 +9,7 @@ const TYPE_LABEL = {
   payment_received: 'Payment received',
   booking_cancelled: 'Booking cancelled',
   shoot_tomorrow: 'Shoot reminder',
+  payment_failed: 'Payment failed',
 }
 
 // Shows a short toast in the corner when a notification is ADDED while the

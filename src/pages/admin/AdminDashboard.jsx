@@ -46,6 +46,14 @@ export default function AdminDashboard() {
       })
       .reduce((sum, p) => sum + p.amount, 0)
 
+    // Deposits received this month (online and recorded) — part of revenue.
+    const monthDeposits = payments
+      .filter((p) => {
+        const d = new Date(p.date)
+        return d.getFullYear() === today.getFullYear() && d.getMonth() === today.getMonth() && p.status === 'deposit_paid'
+      })
+      .reduce((sum, p) => sum + p.amount, 0)
+
     const isShoot = (b) => b.status === 'confirmed' || b.status === 'completed'
 
     const todayShoots = bookings
@@ -67,6 +75,7 @@ export default function AdminDashboard() {
     return {
       pendingCount: pending.length,
       monthIncome,
+      monthDeposits,
       // Owed on confirmed/completed bookings (not on pending requests).
       outstanding: paymentsService.getOutstandingTotal(),
       todayShoots,
@@ -81,8 +90,9 @@ export default function AdminDashboard() {
       <DashboardWelcome />
 
       <section className="dash-stats" aria-label="At-a-glance stats">
-        <StatCard label="Pending booking requests" value={stats.pendingCount} tone="warn" />
-        <StatCard label="This month's income" value={formatCedis(stats.monthIncome)} tone="good" />
+        <StatCard label="Pending bookings" value={stats.pendingCount} tone="warn" />
+        <StatCard label="Revenue this month" value={formatCedis(stats.monthIncome)} tone="good" />
+        <StatCard label="Deposits this month" value={formatCedis(stats.monthDeposits)} tone="good" note="Part of revenue" />
         <StatCard label="Outstanding balances" value={formatCedis(stats.outstanding)} tone="muted" />
       </section>
 

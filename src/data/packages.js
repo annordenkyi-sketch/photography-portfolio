@@ -28,6 +28,16 @@
 
 const CEDI = 'GH₵'
 
+// Deposit share of a package's price, in percent. One place for the whole
+// site: the Packages page, the booking pop-up's checkout and the admin's
+// "Record payment" suggestion all read it.
+export const DEPOSIT_PERCENT = 30
+
+// The deposit for a total, rounded to a whole cedi.
+export function depositFor(amount) {
+  return Math.round(((Number(amount) || 0) * DEPOSIT_PERCENT) / 100)
+}
+
 // "GH₵ 1,500"
 export function formatCedis(amount) {
   return `${CEDI} ${Number(amount || 0).toLocaleString('en-GB')}`
@@ -40,7 +50,7 @@ const PACKAGE_LIST = [
     amount: 800,
     duration: '1 hour',
     editedPhotos: 15,
-    depositPercent: 50,
+    depositPercent: DEPOSIT_PERCENT,
     slots: 1,
     category: 'Portrait',
     portfolioPhotoId: 'seed_9',
@@ -57,7 +67,7 @@ const PACKAGE_LIST = [
     amount: 3000,
     duration: '4 hours',
     editedPhotos: 150,
-    depositPercent: 50,
+    depositPercent: DEPOSIT_PERCENT,
     slots: 2,
     category: 'Event',
     portfolioPhotoId: 'seed_16',
@@ -74,7 +84,7 @@ const PACKAGE_LIST = [
     amount: 6000,
     duration: 'Full day',
     editedPhotos: 300,
-    depositPercent: 50,
+    depositPercent: DEPOSIT_PERCENT,
     slots: 4,
     category: 'Wedding',
     portfolioPhotoId: 'seed_6',
@@ -92,7 +102,7 @@ const PACKAGE_LIST = [
     amount: 10000,
     duration: 'Full day',
     editedPhotos: '300+',
-    depositPercent: 50,
+    depositPercent: DEPOSIT_PERCENT,
     slots: 4,
     category: 'Wedding',
     portfolioPhotoId: 'seed_5',

@@ -59,7 +59,7 @@ export default function PaymentReceiptModal({ payment, booking, onClose, contain
           <div className="receipt-meta">
             <div>
               <p className="receipt-meta-label">Receipt no.</p>
-              <p className="receipt-meta-value">{payment.id}</p>
+              <p className="receipt-meta-value">{payment.reference || payment.id}</p>
             </div>
             <div>
               <p className="receipt-meta-label">Issued</p>
@@ -103,7 +103,7 @@ export default function PaymentReceiptModal({ payment, booking, onClose, contain
             <tbody>
               <tr>
                 <td>
-                  {booking?.package || 'Payment'} — {payment.status === 'refunded' ? 'REFUNDED' : payment.status === 'deposit_paid' ? 'Deposit' : 'Full payment'}
+                  {booking?.package || 'Payment'} — {payment.status === 'refunded' ? 'REFUNDED' : payment.status === 'deposit_paid' ? 'Deposit' : payment.status === 'paid' ? 'Payment' : 'Not paid'}
                   {payment.note && <div className="receipt-table-sub">{payment.note}</div>}
                 </td>
                 <td>{METHOD_LABEL[payment.method] || payment.method}</td>

@@ -58,7 +58,8 @@ export function getUnreadCount() {
 
 export function add(notification) {
   const list = load()
-  const id = notification.id || `notif_${Date.now().toString(36)}`
+  // Time + a random part, so two added in the same millisecond can't clash.
+  const id = notification.id || `notif_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`
   const created = {
     type: 'system',
     createdAt: new Date().toISOString(),

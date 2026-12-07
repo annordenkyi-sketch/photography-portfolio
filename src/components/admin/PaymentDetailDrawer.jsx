@@ -75,6 +75,9 @@ export default function PaymentDetailDrawer({ paymentId, onClose }) {
   if (!payment) return null
 
   const refunded = payment.status === 'refunded'
+  // An online attempt that didn't go through: no money was taken.
+  const failed = payment.status === 'failed'
+  const FAIL_REASON = { declined: 'Card declined', timeout: 'MoMo approval timed out', invalid: 'Payment details not accepted' }
   const paid = booking ? paymentsService.getBookingPaid(booking.id) : 0
   const balance = paymentsService.getBookingBalance(booking)
   // Same rule as the Dashboard's outstanding total: cancelled or rejected
@@ -82,7 +85,7 @@ export default function PaymentDetailDrawer({ paymentId, onClose }) {
   const balanceNote = !booking ? null
     : booking.status === 'cancelled' ? { text: `${formatCedis(balance)} · Booking cancelled`, tone: 'pr-quiet' }
       : booking.status === 'rejected' ? { text: `${formatCedis(balance)} · Request rejected`, tone: 'pr-quiet' }
-        : booking.status === 'pending' && balance > 0 ? { text: `${formatCedis(balance)} · Not due yet`, tone: 'pr-quiet' }
+        : booking.status === 'pending' && balance > 0 && paid === 0 ? { text: `${formatCedis(balance)} · Not due yet`, tone: 'pr-quiet' }
           : balance > 0 ? { text: `${formatCedis(balance)} still owed`, tone: 'pr-owed' }
             : { text: `${formatCedis(0)} · Cleared`, tone: 'pr-cleared' }
 
@@ -106,7 +109,7 @@ export default function PaymentDetailDrawer({ paymentId, onClose }) {
         aria-labelledby="pr-heading pdd-title"
       >
         <header className="pr-top">
-          <p id="pr-heading" className="pr-heading">{refunded ? 'Refunded payment' : 'Payment'}</p>
+          <p id="pr-heading" className="pr-heading">{refunded ? 'Refunded payment' : failed ? 'Failed payment' : 'Payment'}</p>
           <button
             type="button"
             className="booking-modal-close"
@@ -119,15 +122,16 @@ export default function PaymentDetailDrawer({ paymentId, onClose }) {
           <div className="pr-amount-block">
             <p id="pdd-title" className="pr-amount">{formatCedis(payment.amount)}</p>
             <PaymentStatusBadge status={payment.status} />
-            <p className="pr-received">Received {formatDateTime(payment.date)}</p>
+            <p className="pr-received">{failed ? 'Failed attempt' : 'Received'} {formatDateTime(payment.date)}</p>
           </div>
 
           <dl className="pr-rows pr-details">
             {booking && (<><dt>Client</dt><dd>{booking.clientName}</dd></>)}
             {booking && (<><dt>Booking</dt><dd>{booking.package} · {shootDate(booking.date)}</dd></>)}
             <dt>Method</dt><dd>{METHOD_LABEL[payment.method] || payment.method}</dd>
-            <dt>Reference</dt><dd className="pr-num">{payment.id}</dd>
+            <dt>Reference</dt><dd className="pr-num">{payment.reference || payment.id}</dd>
             {payment.note && (<><dt>Note</dt><dd>{payment.note}</dd></>)}
+            {failed && (<><dt>Reason</dt><dd>{FAIL_REASON[payment.failureReason] || 'Not completed'} · no money was taken</dd></>)}
             {refunded && (<><dt>Refunded</dt><dd>{payment.refundedAt ? formatDateTime(payment.refundedAt) : 'Yes'}</dd></>)}
             {refunded && payment.refundReason && (<><dt>Reason</dt><dd>{payment.refundReason}</dd></>)}
           </dl>
@@ -171,14 +175,18 @@ export default function PaymentDetailDrawer({ paymentId, onClose }) {
           </form>
         ) : (
           <footer className="payment-drawer-footer">
-            {!refunded && (
+            {!refunded && !failed && (
               <button type="button" className="pd-refund-link" ref={refundLinkRef} onClick={() => setRefunding(true)}>
                 Refund
               </button>
             )}
-            <button type="button" className="btn btn-primary" ref={receiptBtnRef} onClick={() => setShowReceipt(true)}>
-              View receipt
-            </button>
+            {failed ? (
+              <button type="button" className="btn btn-secondary" ref={receiptBtnRef} onClick={onClose}>Close</button>
+            ) : (
+              <button type="button" className="btn btn-primary" ref={receiptBtnRef} onClick={() => setShowReceipt(true)}>
+                View receipt
+              </button>
+            )}
           </footer>
         )}
 

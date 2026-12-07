@@ -1,11 +1,12 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import * as bookingsService from '../../services/bookingsService.js'
 import * as paymentsService from '../../services/paymentsService.js'
 import { useDemoData } from '../../services/demoStorage.js'
 import { PaymentStatusBadge } from '../../components/admin/StatusBadge.jsx'
 import PaymentDetailDrawer from '../../components/admin/PaymentDetailDrawer.jsx'
-import StatCard from '../../components/admin/StatCard.jsx'
+import BookingDetailModal from '../../components/admin/BookingDetailModal.jsx'
+import useToast from '../../components/admin/useToast.jsx'
 import { toIsoDate } from '../../components/admin/MonthCalendar.jsx'
 import { formatCedis, METHOD_LABEL, startOfDay, fromIsoDate } from '../../utils/adminFormat.js'
 
@@ -48,7 +49,7 @@ function toCsv(rows) {
   const lines = [header.join(',')]
   for (const r of rows) {
     lines.push([
-      r.id, r.clientName, r.phone, r.package, r.shootDate,
+      r.reference || r.id, r.clientName, r.phone, r.package, r.shootDate,
       r.amount, METHOD_LABEL[r.method] || r.method,
       r.paymentDate, r.statusLabel,
     ].map(esc).join(','))
@@ -65,19 +66,42 @@ function download(text, filename, mime = 'text/csv;charset=utf-8') {
   URL.revokeObjectURL(url)
 }
 
-const STATUS_LABEL = { paid: 'Paid', deposit_paid: 'Deposit paid', refunded: 'Refunded' }
+const STATUS_LABEL = { paid: 'Paid', deposit_paid: 'Deposit paid', refunded: 'Refunded', failed: 'Failed' }
+
+const NETWORK_LABEL = { mtn: 'MTN', telecel: 'Telecel', airteltigo: 'AirtelTigo' }
+// "MoMo · MTN" for online MoMo payments, otherwise the method name.
+function methodText(p) {
+  const label = METHOD_LABEL[p.method] || p.method
+  return p.method === 'momo' && NETWORK_LABEL[p.network] ? `${label} · ${NETWORK_LABEL[p.network]}` : label
+}
 
 export default function AdminPayments() {
   const [searchParams] = useSearchParams()
   const [filter, setFilter] = useState(() => ({ ...DEFAULT_FILTER, search: searchParams.get('q') || '' }))
   // ?open=pay_xxx (e.g. from a notification) opens that payment.
   const [selectedId, setSelectedId] = useState(() => searchParams.get('open'))
+  // Payments made online that this browser's admin hasn't seen yet get a
+  // short highlight, once (worked out on arrival, then remembered).
+  const [newIds] = useState(() => {
+    const seen = new Set(paymentsService.getSeenIds())
+    return new Set(paymentsService.getAll().filter((p) => p.source === 'online' && !seen.has(p.id)).map((p) => p.id))
+  })
+  useEffect(() => {
+    if (newIds.size) paymentsService.markSeen([...newIds])
+  }, [newIds])
+  // "Still owed" → Record payment opens that booking on the payment form.
+  const [payBookingId, setPayBookingId] = useState(null)
+  // Pending (deposit paid online, not confirmed yet) → open the booking itself.
+  const [openBookingId, setOpenBookingId] = useState(null)
+  const [showAllOwed, setShowAllOwed] = useState(false)
+  const [toast, showToast] = useToast()
 
   // Re-read whenever bookings or payments change.
-  const { bookings, payments, outstanding } = useDemoData(() => ({
+  const { bookings, payments, outstanding, owed } = useDemoData(() => ({
     bookings: bookingsService.getAll(),
     payments: paymentsService.getAll(),
     outstanding: paymentsService.getOutstandingTotal(),
+    owed: paymentsService.getOwedBookings(),
   }))
   const bookingById = useMemo(() => Object.fromEntries(bookings.map((b) => [b.id, b])), [bookings])
 
@@ -93,7 +117,7 @@ export default function AdminPayments() {
     const monthY = now.getFullYear(); const monthM = now.getMonth()
 
     const incomeThisMonth = payments
-      .filter((p) => p.status !== 'refunded')
+      .filter(paymentsService.isActive)
       .filter((p) => {
         const d = new Date(p.date)
         return d.getFullYear() === monthY && d.getMonth() === monthM
@@ -107,7 +131,7 @@ export default function AdminPayments() {
       }).length
 
     const totalAllTime = payments
-      .filter((p) => p.status !== 'refunded')
+      .filter(paymentsService.isActive)
       .reduce((s, p) => s + p.amount, 0)
 
     return { incomeThisMonth, totalAllTime, paymentsThisMonthCount, outstanding }
@@ -136,7 +160,7 @@ export default function AdminPayments() {
         if (effectiveRange.from && day < effectiveRange.from) return false
         if (effectiveRange.to && day > effectiveRange.to) return false
         if (q) {
-          const haystack = `${p.clientName} ${p.phone} ${p.id}`.toLowerCase()
+          const haystack = `${p.clientName} ${p.phone} ${p.id} ${p.reference || ''}`.toLowerCase()
           if (!haystack.includes(q)) return false
         }
         return true
@@ -155,7 +179,7 @@ export default function AdminPayments() {
       }
       const bucket = map.get(key)
       bucket.items.push(p)
-      if (p.status !== 'refunded') bucket.subtotal += p.amount
+      if (paymentsService.isActive(p)) bucket.subtotal += p.amount
     }
     return [...map.values()] // already desc because filtered is desc
   }, [filtered])
@@ -172,34 +196,83 @@ export default function AdminPayments() {
     download(toCsv(filtered), `perry-studios-payments-${stamp}.csv`)
   }
 
+  const OWED_PREVIEW = 5
+  const owedShown = showAllOwed ? owed : owed.slice(0, OWED_PREVIEW)
+  const paymentsWord = (n) => `${n} payment${n === 1 ? '' : 's'}`
+
   return (
     <div className="admin-payments-page admin-payments-history">
       <header className="admin-page-heading">
         <div>
-          <h1>Payment history</h1>
+          <h1>Payments</h1>
           <p>
-            {filtered.length === 0 ? 'No payments match' : `${filtered.length} payment${filtered.length === 1 ? '' : 's'} shown`}
+            {filtered.length === 0 ? 'No payments match' : `${paymentsWord(filtered.length)} shown`}
             {filtered.length !== payments.length ? ` of ${payments.length}` : ''}
           </p>
         </div>
         <div className="admin-page-heading-actions">
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={handleExport}
-            disabled={filtered.length === 0}
-          >
+          <button type="button" className="btn btn-secondary" onClick={handleExport} disabled={filtered.length === 0}>
             Export CSV
           </button>
         </div>
       </header>
 
-      <section className="dash-stats" aria-label="Payment summary">
-        <StatCard label="Received this month" value={formatCedis(stats.incomeThisMonth)} tone="good" />
-        <StatCard label="Received all time" value={formatCedis(stats.totalAllTime)} tone="muted" />
-        <StatCard label="Payments this month" value={stats.paymentsThisMonthCount} tone="muted" />
-        <StatCard label="Outstanding balances" value={formatCedis(stats.outstanding)} tone="warn" />
+      <section className="pay-summary" aria-label="Payment summary">
+        <div className="pay-figure">
+          <p className="pay-figure-label">Received this month</p>
+          <p className="pay-figure-value">{formatCedis(stats.incomeThisMonth)}</p>
+          <p className="pay-figure-note">{paymentsWord(stats.paymentsThisMonthCount)}</p>
+        </div>
+        <div className="pay-figure">
+          <p className="pay-figure-label">Received all time</p>
+          <p className="pay-figure-value">{formatCedis(stats.totalAllTime)}</p>
+          <p className="pay-figure-note">{paymentsWord(payments.filter(paymentsService.isActive).length)}</p>
+        </div>
+        <div className="pay-figure">
+          <p className="pay-figure-label">Still owed</p>
+          <p className={`pay-figure-value${stats.outstanding > 0 ? ' is-owed' : ''}`}>{formatCedis(stats.outstanding)}</p>
+          <p className="pay-figure-note">{owed.length === 0 ? 'Nothing outstanding' : `on ${owed.length} booking${owed.length === 1 ? '' : 's'}`}</p>
+        </div>
       </section>
+
+      {owed.length > 0 && (
+        <section className="pay-owed" aria-labelledby="pay-owed-title">
+          <div className="pay-section-head">
+            <h2 id="pay-owed-title">Still owed</h2>
+            <p>Soonest shoot first</p>
+          </div>
+          <ul className="pay-owed-list">
+            {owedShown.map(({ booking, paid, balance }) => (
+              <li key={booking.id} className="pay-owed-row">
+                <div className="pay-owed-main">
+                  <p className="pay-owed-client">
+                    {booking.clientName}
+                    {booking.status === 'pending' && <span className="pay-owed-tag">Awaiting confirmation</span>}
+                  </p>
+                  <p className="pay-owed-meta">
+                    {booking.package} · shoot {formatDate(booking.date)} · paid {formatCedis(paid)} of {formatCedis(booking.totalAmount)}
+                  </p>
+                </div>
+                <p className="pay-owed-amount">{formatCedis(balance)}</p>
+                {booking.status === 'pending' ? (
+                  <button type="button" className="btn btn-secondary pay-owed-btn" onClick={() => setOpenBookingId(booking.id)}>
+                    Open booking
+                  </button>
+                ) : (
+                  <button type="button" className="btn btn-secondary pay-owed-btn" onClick={() => setPayBookingId(booking.id)}>
+                    Record payment
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+          {owed.length > OWED_PREVIEW && (
+            <button type="button" className="pay-owed-more" onClick={() => setShowAllOwed((v) => !v)}>
+              {showAllOwed ? 'Show fewer' : `Show all ${owed.length}`}
+            </button>
+          )}
+        </section>
+      )}
 
       <section className="admin-filters" aria-label="Filter payment history">
         <div className="admin-filter-field">
@@ -252,6 +325,7 @@ export default function AdminPayments() {
             <option value="paid">Paid</option>
             <option value="deposit_paid">Deposit paid</option>
             <option value="refunded">Refunded</option>
+            <option value="failed">Failed</option>
           </select>
         </div>
         <button type="button" className="admin-filter-reset" onClick={reset}>Clear</button>
@@ -260,78 +334,78 @@ export default function AdminPayments() {
       {grouped.length === 0 ? (
         <p className="admin-empty">No payments match your filters.</p>
       ) : (
-        <div className="payment-history-list">
-          {grouped.map((group) => (
-            <section key={group.key} className="payment-history-group">
-              <header className="payment-history-group-head">
-                <h2>{group.label}</h2>
-                <p>
-                  <span className="muted">Subtotal</span>{' '}
-                  <strong>{formatCedis(group.subtotal)}</strong>
-                  <span className="muted"> · {group.items.length} payment{group.items.length === 1 ? '' : 's'}</span>
-                </p>
-              </header>
-
-              <div className="admin-table-wrap">
-                <table className="admin-table">
-                  <thead>
-                    <tr>
-                      <th>Date</th>
-                      <th>Client</th>
-                      <th>Package</th>
-                      <th>Amount</th>
-                      <th>Method</th>
-                      <th>Status</th>
-                      <th aria-label="Actions"></th>
+        <>
+          <div className="admin-table-wrap">
+            <table className="admin-table pay-table">
+              <thead>
+                <tr>
+                  <th scope="col">Date</th>
+                  <th scope="col">Client</th>
+                  <th scope="col">Method</th>
+                  <th scope="col">Status</th>
+                  <th scope="col" className="pay-col-amount">Amount</th>
+                </tr>
+              </thead>
+              {grouped.map((group) => (
+                <tbody key={group.key}>
+                    <tr className="pay-month-row">
+                      <th scope="rowgroup" colSpan={5}>
+                        <span className="pay-month-name">{group.label}</span>
+                        <span className="pay-month-meta"> · {paymentsWord(group.items.length)} · {formatCedis(group.subtotal)}</span>
+                      </th>
                     </tr>
-                  </thead>
-                  <tbody>
                     {group.items.map((p) => (
-                      <tr key={p.id} onClick={() => setSelectedId(p.id)} tabIndex={0}
+                      <tr
+                        key={p.id}
+                        className={`pay-row${newIds.has(p.id) ? ' is-new' : ''}`}
+                        onClick={() => setSelectedId(p.id)}
+                        tabIndex={0}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedId(p.id) }
                         }}
                       >
-                        <td>{formatDate(p.date)}</td>
+                        <td className="pay-col-date">{formatDate(p.date)}</td>
                         <td>
                           <div className="admin-cell-primary">{p.clientName}</div>
-                          <div className="admin-cell-sub">{p.id}</div>
+                          <div className="admin-cell-sub">{p.package || '—'}</div>
                         </td>
-                        <td>
-                          <div>{p.package || '—'}</div>
-                          <div className="admin-cell-sub">{p.shootDate ? formatDate(p.shootDate) : ''}</div>
-                        </td>
-                        <td className="admin-cell-primary">{formatCedis(p.amount)}</td>
-                        <td>{METHOD_LABEL[p.method] || p.method}</td>
+                        <td>{methodText(p)}</td>
                         <td><PaymentStatusBadge status={p.status} /></td>
-                        <td><span className="admin-row-chevron" aria-hidden="true">›</span></td>
+                        <td className={`pay-col-amount${p.status === 'refunded' ? ' is-refunded' : ''}${p.status === 'failed' ? ' is-failed' : ''}`}>{formatCedis(p.amount)}</td>
                       </tr>
                     ))}
-                  </tbody>
-                </table>
-              </div>
+                </tbody>
+              ))}
+            </table>
+          </div>
 
-              <ul className="admin-cards">
-                {group.items.map((p) => (
-                  <li key={p.id}>
-                    <button type="button" className="admin-card" onClick={() => setSelectedId(p.id)}>
-                      <div className="admin-card-top">
-                        <strong>{p.clientName}</strong>
-                        <PaymentStatusBadge status={p.status} />
-                      </div>
-                      <div className="admin-card-row">
-                        {formatCedis(p.amount)} · {METHOD_LABEL[p.method] || p.method} · {formatDate(p.date)}
-                      </div>
-                      <div className="admin-card-row admin-cell-sub">
-                        {p.package}{p.shootDate ? ` · shoot ${formatDate(p.shootDate)}` : ''} · {p.id}
-                      </div>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-        </div>
+          <div className="pay-cards admin-cards">
+            {grouped.map((group) => (
+              <section key={group.key} className="pay-card-group" aria-label={group.label}>
+                <p className="pay-month-head">
+                  <span className="pay-month-name">{group.label}</span>
+                  <span className="pay-month-meta"> · {formatCedis(group.subtotal)}</span>
+                </p>
+                <ul className="admin-cards">
+                  {group.items.map((p) => (
+                    <li key={p.id}>
+                      <button type="button" className={`admin-card${newIds.has(p.id) ? ' is-new' : ''}`} onClick={() => setSelectedId(p.id)}>
+                        <div className="admin-card-top">
+                          <strong>{p.clientName}</strong>
+                          <strong className="pay-card-amount">{formatCedis(p.amount)}</strong>
+                        </div>
+                        <div className="admin-card-row admin-cell-sub pay-card-row">
+                          <span>{formatDate(p.date)} · {methodText(p)}</span>
+                          <PaymentStatusBadge status={p.status} />
+                        </div>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+        </>
       )}
 
       {selectedId && (
@@ -340,6 +414,25 @@ export default function AdminPayments() {
           onClose={() => setSelectedId(null)}
         />
       )}
+
+      {openBookingId && (
+        <BookingDetailModal
+          id={openBookingId}
+          onClose={() => setOpenBookingId(null)}
+          onChanged={showToast}
+        />
+      )}
+
+      {payBookingId && (
+        <BookingDetailModal
+          id={payBookingId}
+          initialAction="payment"
+          onClose={() => setPayBookingId(null)}
+          onChanged={showToast}
+        />
+      )}
+
+      {toast}
     </div>
   )
 }

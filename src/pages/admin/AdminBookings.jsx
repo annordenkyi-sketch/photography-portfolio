@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import * as bookingsService from '../../services/bookingsService.js'
 import { useDemoData } from '../../services/demoStorage.js'
-import { BookingStatusBadge } from '../../components/admin/StatusBadge.jsx'
+import { BookingStatusBadge, PaymentStateBadge } from '../../components/admin/StatusBadge.jsx'
+import * as paymentsService from '../../services/paymentsService.js'
 import BookingDetailModal from '../../components/admin/BookingDetailModal.jsx'
 import AddBookingModal from '../../components/admin/AddBookingModal.jsx'
 import useToast from '../../components/admin/useToast.jsx'
@@ -193,7 +194,14 @@ export default function AdminBookings() {
                       <div className="admin-cell-sub">{b.time}</div>
                     </td>
                     <td>{b.location}</td>
-                    <td><BookingStatusBadge status={b.status} /></td>
+                    <td>
+                      <div className="bk-badges">
+                        <BookingStatusBadge status={b.status} />
+                        {(b.status === 'pending' || b.status === 'confirmed' || b.status === 'completed') && (
+                          <PaymentStateBadge state={paymentsService.getBookingPaymentState(b.id)} />
+                        )}
+                      </div>
+                    </td>
                     <td>
                       <span className="admin-row-chevron" aria-hidden="true">›</span>
                     </td>
@@ -209,7 +217,12 @@ export default function AdminBookings() {
                 <button type="button" className="admin-card" onClick={() => setSelectedId(b.id)}>
                   <div className="admin-card-top">
                     <strong>{b.clientName}</strong>
-                    <BookingStatusBadge status={b.status} />
+                    <span className="bk-badges">
+                      <BookingStatusBadge status={b.status} />
+                      {(b.status === 'pending' || b.status === 'confirmed' || b.status === 'completed') && (
+                        <PaymentStateBadge state={paymentsService.getBookingPaymentState(b.id)} />
+                      )}
+                    </span>
                   </div>
                   <div className="admin-card-row">
                     {b.package} · {formatDate(b.date)} · {b.time}

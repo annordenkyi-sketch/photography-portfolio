@@ -1,10 +1,15 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import MonthCalendar from './admin/MonthCalendar.jsx'
 import * as slotsService from '../services/slotsService.js'
+import * as bookingsService from '../services/bookingsService.js'
+import * as notificationsService from '../services/notificationsService.js'
 import { submitNetlifyForm, readableDate } from '../services/netlifyForms.js'
-import { realContact } from '../services/studioProfileService.js'
 import { useStudioProfile } from '../hooks/useStudioProfile.js'
-import { formatCedis } from '../data/packages.js'
+import { formatCedis, depositFor, DEPOSIT_PERCENT } from '../data/packages.js'
+import StepIndicator from './booking/StepIndicator.jsx'
+import DepositReview from './booking/DepositReview.jsx'
+import MockCheckout from './booking/MockCheckout.jsx'
+import BookingSuccess from './booking/BookingSuccess.jsx'
 
 // Booking dialog opened from the Packages page (native <dialog>).
 //
@@ -22,17 +27,23 @@ import { formatCedis } from '../data/packages.js'
 //   sheet rises instead.
 // - Summary, header, each section and the footer appear one after another.
 // - Picking a date staggers the time-slot chips in.
-// - Sending shows a "Sending request…" state while the request goes to the
-//   studio (Netlify Forms → email; nothing is saved in the visitor's
-//   browser), then a success screen with a drawn checkmark and the booking
-//   summary sliding in. If it can't be sent, an error under the form says
-//   so and the visitor can try again.
+// Steps (indicator under the title): Details → Deposit → Payment → Done.
+// - "Continue" saves the booking as Pending / Unpaid (bookingsService),
+//   adds a "New booking" notification and emails the studio (Netlify Forms,
+//   once). From then on the slot is held. Back from the deposit step edits
+//   the same booking.
+// - Deposit: total, 30% deposit (DEPOSIT_PERCENT), balance; "Pay deposit" or
+//   "Pay later" (booking stays Pending / Unpaid).
+// - Payment: a mock checkout (MoMo or card) — nothing is charged; it goes
+//   through paymentsService.initiateDeposit(). While it processes the dialog
+//   can't be closed.
+// - Done: reference, amounts, receipt; or the "pay later" summary.
+// Closing after Continue keeps the booking (Pending / Unpaid).
 // - Closing plays the opening in reverse: ×, Cancel/Close, Escape
 //   (dialog `cancel` event) or a click on the backdrop. The dialog is then
 //   closed with close(), which returns focus to the element that opened it.
 
 const CLOSE_MS = 260 // keep in sync with .bk-dialog.is-closing in CSS
-const SEND_MS = 650 // short "Sending request…" state before the success screen
 
 // Ghana's 16 regions.
 const REGIONS = [
@@ -74,6 +85,19 @@ function validateField(field, values, extra = {}) {
   }
 }
 
+const TITLES = {
+  details: () => 'Book your session',
+  review: () => 'Review and deposit',
+  checkout: () => 'Pay your deposit',
+  success: (paid) => (paid ? 'Deposit paid' : 'Booking received'),
+}
+const SUBTITLES = {
+  details: () => 'Pick a date and I’ll confirm within 48 hours.',
+  review: () => 'Check your booking, then pay the deposit or pay later.',
+  checkout: () => 'Mobile Money or card — demo checkout, nothing is charged.',
+  success: (paid) => (paid ? 'Thank you — here’s your receipt.' : 'Your slot is held while I review your request.'),
+}
+
 function longDate(iso) {
   return new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 }
@@ -84,10 +108,15 @@ export default function BookingModal({ pkg, onClose, origin = null, photo = null
   const [form, setForm] = useState(emptyForm)
   const [errors, setErrors] = useState({})
   const [touched, setTouched] = useState({})
-  const [submitted, setSubmitted] = useState(null)
-  const [sending, setSending] = useState(false)
-  const [sendError, setSendError] = useState('')
-  const { phone: realPhone } = realContact(useStudioProfile())
+  const studio = useStudioProfile()
+  // details → review → checkout → success
+  const [step, setStep] = useState('details')
+  const [bookingId, setBookingId] = useState(null) // saved on Continue
+  const [summary, setSummary] = useState(null) // { slotLabel, location }
+  const [payment, setPayment] = useState(null) // the paid deposit, if any
+  const [processing, setProcessing] = useState(false)
+  const processingRef = useRef(false)
+  const [closeBlocked, setCloseBlocked] = useState(false)
   const [closing, setClosing] = useState(false)
   const [date, setDate] = useState('')
   const [slotRun, setSlotRun] = useState(null)
@@ -96,7 +125,9 @@ export default function BookingModal({ pkg, onClose, origin = null, photo = null
   const [monthView, setMonthView] = useState({ month: today.getMonth(), year: today.getFullYear() })
 
   const slotsNeeded = slotsService.getPackageSlotCount(pkg.name)
-  const deposit = Math.round(((pkg.amount || 0) * (pkg.depositPercent || 0)) / 100)
+  const deposit = depositFor(pkg.amount)
+  // Once saved, the visitor's own booking mustn't block their own slot.
+  const own = bookingId ? { ignoreBookingId: bookingId } : undefined
 
   // A package that needs every slot of the day is a full-day shoot: there is
   // only one possible time, so the time step is skipped.
@@ -110,11 +141,11 @@ export default function BookingModal({ pkg, onClose, origin = null, photo = null
     const spoken = (iso) => new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
     return (iso) => {
       if (iso < todayIso) return { status: 'default', disabled: true, ariaLabel: `${spoken(iso)}, past date` }
-      const avail = slotsService.getDayAvailability(iso)
+      const avail = slotsService.getDayAvailability(iso, own)
       if (avail.kind === 'offday' || avail.kind === 'blocked') {
         return { status: avail.kind, label: 'Off', disabled: true, ariaLabel: `${spoken(iso)}, not available` }
       }
-      const free = slotsService.getAvailableRuns(iso, slotsNeeded).length
+      const free = slotsService.getAvailableRuns(iso, slotsNeeded, own).length
       if (!free) return { status: 'full', label: 'Full', disabled: true, ariaLabel: `${spoken(iso)}, fully booked` }
       if (isFullDay) return { status: avail.kind, label: 'Free', ariaLabel: `${spoken(iso)}, available` }
       return {
@@ -124,7 +155,7 @@ export default function BookingModal({ pkg, onClose, origin = null, photo = null
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slotsNeeded, isFullDay])
+  }, [slotsNeeded, isFullDay, bookingId])
 
   // Don't page back into months that are entirely in the past.
   function changeMonth(next) {
@@ -134,8 +165,9 @@ export default function BookingModal({ pkg, onClose, origin = null, photo = null
 
   const runs = useMemo(() => {
     if (!date) return []
-    return slotsService.getAvailableRuns(date, slotsNeeded)
-  }, [date, slotsNeeded])
+    return slotsService.getAvailableRuns(date, slotsNeeded, own)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [date, slotsNeeded, bookingId])
 
   // Keep onClose stable for the native dialog listeners
   const onCloseRef = useRef(onClose)
@@ -146,6 +178,8 @@ export default function BookingModal({ pkg, onClose, origin = null, photo = null
   const closingRef = useRef(false)
   const closeTimer = useRef(null)
   function requestClose() {
+    // A payment in progress can't be abandoned half-way.
+    if (processingRef.current) { setCloseBlocked(true); return }
     if (closingRef.current) return
     closingRef.current = true
     setClosing(true)
@@ -210,7 +244,7 @@ export default function BookingModal({ pkg, onClose, origin = null, photo = null
   function pickDate(iso) {
     setDate(iso)
     // Full-day shoots have one possible time: choose it automatically.
-    setSlotRun(isFullDay ? slotsService.getAvailableRuns(iso, slotsNeeded)[0] || null : null)
+    setSlotRun(isFullDay ? slotsService.getAvailableRuns(iso, slotsNeeded, own)[0] || null : null)
     setFieldError('date', '')
     setFieldError('slot', '')
   }
@@ -220,9 +254,21 @@ export default function BookingModal({ pkg, onClose, origin = null, photo = null
     setFieldError('slot', '')
   }
 
-  async function handleSubmit(e) {
+  function goTo(next) {
+    setStep(next)
+    scrollRef.current?.scrollTo({ top: 0 })
+  }
+
+  function setPaymentProcessing(on) {
+    processingRef.current = on
+    setProcessing(on)
+    if (!on) setCloseBlocked(false)
+  }
+
+  // "Continue": validate, then save (or update) the booking and go on to
+  // the deposit step.
+  function handleSubmit(e) {
     e.preventDefault()
-    if (sending) return
     const extra = { date, slotRun }
     const all = {}
     for (const f of FIELD_ORDER) {
@@ -237,52 +283,69 @@ export default function BookingModal({ pkg, onClose, origin = null, photo = null
       return
     }
 
-    setSending(true)
-    setSendError('')
-    const values = form
+    // The slot may have gone since the calendar was drawn (another tab).
     const run = slotRun
-    const day = date
-    const town = values.town.trim()
-    const location = `${town}, ${values.region}`
-    const slotLabel = isFullDay ? 'Full day (timings to agree)' : run.label
-    const startedAt = performance.now()
-
-    // Send the request to the studio (Netlify Forms → email). Nothing is
-    // saved in the visitor's browser.
-    const result = await submitNetlifyForm('booking', {
-      package: pkg.name,
-      price: formatCedis(pkg.amount),
-      deposit: deposit > 0 ? `${formatCedis(deposit)} (${pkg.depositPercent}%), after confirmation` : '',
-      date: readableDate(day),
-      time: slotLabel,
-      region: values.region,
-      town,
-      name: values.name,
-      phone: values.phone,
-      email: values.email,
-      notes: values.notes,
-    })
-    // Keep the "Sending request…" state up briefly so it doesn't flash.
-    const wait = SEND_MS - (performance.now() - startedAt)
-    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait))
-
-    if (!result.ok) {
-      setSending(false)
-      setSendError(
-        `Your request couldn’t be sent just now. Please try again in a moment${realPhone ? `, or call ${realPhone}` : ''}.`,
-      )
+    const stillFree = slotsService.getAvailableRuns(date, slotsNeeded, own)
+      .some((r) => r.slotIds.join() === run.slotIds.join())
+    if (!stillFree) {
+      setSlotRun(null)
+      setFieldError('slot', 'That time was just taken — please pick another.')
+      document.getElementById('bk2-date-group')?.focus()
       return
     }
 
-    setSubmitted({ date: day, slotLabel, location })
-    setSending(false)
-    setForm(emptyForm)
-    setErrors({})
-    setTouched({})
-    setDate('')
-    setSlotRun(null)
-    scrollRef.current?.scrollTo({ top: 0 })
+    const values = form
+    const town = values.town.trim()
+    const location = `${town}, ${values.region}`
+    const slotLabel = isFullDay ? 'Full day (timings to agree)' : run.label
+    const record = {
+      clientName: values.name.trim(),
+      phone: values.phone.trim(),
+      email: values.email.trim(),
+      package: pkg.name,
+      totalAmount: pkg.amount,
+      date,
+      time: run.startSlot.start,
+      slotIds: run.slotIds,
+      location,
+      notes: values.notes.trim(),
+      status: 'pending',
+      source: 'online',
+    }
+
+    if (bookingId) {
+      // Back → edited → Continue: same booking, slot moves; no new email.
+      bookingsService.update(bookingId, record)
+    } else {
+      const created = bookingsService.add(record)
+      setBookingId(created.id)
+      notificationsService.add({
+        type: 'new_booking',
+        message: `New booking from ${record.clientName}`,
+        targetType: 'booking',
+        targetId: created.id,
+      })
+      // Email the studio too (Netlify Forms). The booking is already saved,
+      // so a failed email doesn't stop the visitor.
+      submitNetlifyForm('booking', {
+        package: pkg.name,
+        price: formatCedis(pkg.amount),
+        deposit: deposit > 0 ? `${formatCedis(deposit)} (${DEPOSIT_PERCENT}%)` : '',
+        date: readableDate(date),
+        time: slotLabel,
+        region: values.region,
+        town,
+        name: values.name,
+        phone: values.phone,
+        email: values.email,
+        notes: values.notes,
+      })
+    }
+    setSummary({ slotLabel, location })
+    goTo('review')
   }
+
+  const booking = bookingId ? bookingsService.getById(bookingId) : null
 
   const fieldProps = (name) => ({
     name,
@@ -302,10 +365,9 @@ export default function BookingModal({ pkg, onClose, origin = null, photo = null
       <div className="bk2-shell" ref={scrollRef}>
         <header className="bk2-head bk-in" style={{ '--i': 0 }}>
           <div>
-            <h2 id="bk2-title" className="bk2-title">{submitted ? 'Request sent' : 'Book your session'}</h2>
-            <p className="bk2-sub">
-              {submitted ? 'Thank you — here’s what you requested.' : 'Pick a date and I’ll confirm within 48 hours.'}
-            </p>
+            <h2 id="bk2-title" className="bk2-title">{TITLES[step](payment)}</h2>
+            <p className="bk2-sub">{SUBTITLES[step](payment)}</p>
+            <StepIndicator step={step} />
           </div>
           <button type="button" className="bk2-close" onClick={requestClose} aria-label="Close booking dialog">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
@@ -337,11 +399,45 @@ export default function BookingModal({ pkg, onClose, origin = null, photo = null
           </div>
         </aside>
 
-        {submitted ? (
-          <Confirmation booking={submitted} pkg={pkg} deposit={deposit} onClose={requestClose} />
-        ) : (
+        {closeBlocked && processing && (
+          <p className="bkx-busy-note" role="status">Payment in progress — please wait a moment.</p>
+        )}
+
+        <Fragment key={step}>
+        {step === 'review' && booking && (
+          <DepositReview
+            booking={booking}
+            pkg={pkg}
+            slotLabel={summary.slotLabel}
+            location={summary.location}
+            onBack={() => goTo('details')}
+            onPay={() => goTo('checkout')}
+            onPayLater={() => { setPayment(null); goTo('success') }}
+          />
+        )}
+        {step === 'checkout' && booking && (
+          <MockCheckout
+            booking={booking}
+            amount={Math.min(deposit, booking.totalAmount)}
+            onProcessingChange={setPaymentProcessing}
+            onPaid={(p) => { setPayment(p); goTo('success') }}
+            onPayLater={() => { setPayment(null); goTo('success') }}
+            onBack={() => goTo('review')}
+          />
+        )}
+        {step === 'success' && booking && (
+          <BookingSuccess
+            booking={booking}
+            payment={payment}
+            pkg={pkg}
+            slotLabel={summary.slotLabel}
+            studio={studio}
+            onClose={requestClose}
+          />
+        )}
+        {step === 'details' && (
           <>
-            <form id="bk2-form" className="bk2-body" onSubmit={handleSubmit} noValidate aria-busy={sending || undefined}>
+            <form id="bk2-form" className="bk2-body" onSubmit={handleSubmit} noValidate>
               <fieldset className="bk2-section bk-in" style={{ '--i': 1 }}>
                 <legend><span className="bk2-step" aria-hidden="true">1</span>Your details</legend>
                 <TextField id="bk2-name" label="Full name" required autoComplete="name" {...fieldProps('name')} />
@@ -428,30 +524,24 @@ export default function BookingModal({ pkg, onClose, origin = null, photo = null
             </form>
 
             <footer className="bk2-foot bk-in" style={{ '--i': 4 }}>
-              {/* Reassurance at the moment of commitment: this is a request. */}
+              {/* Reassurance at the moment of commitment. */}
               <p className="bk2-reassure">
-                Nothing to pay now. I&rsquo;ll confirm within 48 hours, then we arrange the deposit.
+                Next you&rsquo;ll see the {DEPOSIT_PERCENT}% deposit — pay it online now or later. I confirm within 48 hours.
               </p>
               <dl className="bk2-totals">
                 <div><dt>Price from</dt><dd>{formatCedis(pkg.amount)}</dd></div>
                 {deposit > 0 && (
-                  <div><dt>Deposit after I confirm ({pkg.depositPercent}%)</dt><dd>{formatCedis(deposit)}</dd></div>
+                  <div><dt>Deposit ({DEPOSIT_PERCENT}%)</dt><dd>{formatCedis(deposit)}</dd></div>
                 )}
               </dl>
-              {sendError && <p className="bk2-error bk2-send-error" role="alert">{sendError}</p>}
-              <button
-                type="submit"
-                form="bk2-form"
-                className={`bk2-confirm bk-press bk-submit${sending ? ' is-sending' : ''}`}
-                disabled={sending}
-              >
-                <span>{sending ? 'Sending request…' : 'Send booking request'}</span>
+              <button type="submit" form="bk2-form" className="bk2-confirm bk-press bk-submit">
+                <span>Continue</span>
                 <span className="bk-submit-bar" aria-hidden="true" />
               </button>
-              <p className="pk-sr-only" role="status">{sending ? 'Sending your booking request…' : ''}</p>
             </footer>
           </>
         )}
+        </Fragment>
       </div>
     </dialog>
   )
@@ -504,37 +594,6 @@ function SelectField({ id, name, label, value, onChange, onBlur, error, required
       </select>
       <label htmlFor={id}>{label}{required && <span className="bk2-req" aria-hidden="true"> *</span>}</label>
       {error && <p id={`${id}-err`} className="bk2-error" role="alert">{error}</p>}
-    </div>
-  )
-}
-
-function Confirmation({ booking, pkg, deposit, onClose }) {
-  const headingRef = useRef(null)
-  // Move focus to the result so keyboard and screen-reader users land on it.
-  useEffect(() => { headingRef.current?.focus() }, [])
-
-  return (
-    <div className="bk2-body bk2-done bk-confirm">
-      <svg className="bk-check" viewBox="0 0 52 52" width="56" height="56" aria-hidden="true">
-        <circle className="bk-check-ring" cx="26" cy="26" r="24" fill="none" />
-        <path className="bk-check-mark" fill="none" d="M15 27 l7 7 l15 -16" />
-      </svg>
-      <h3 ref={headingRef} tabIndex={-1}>Booking request received</h3>
-      <div className="bk-confirm-body">
-        <p className="bk2-done-text">
-          Your slot is held while I review your request. I’ll be in touch within 48 hours to confirm
-          and arrange the deposit.
-        </p>
-        <dl className="bk2-recap">
-          <div><dt>Package</dt><dd>{pkg.name}</dd></div>
-          <div><dt>Date</dt><dd>{longDate(booking.date)}</dd></div>
-          <div><dt>Time</dt><dd>{booking.slotLabel}</dd></div>
-          <div><dt>Location</dt><dd>{booking.location}</dd></div>
-          <div><dt>Price from</dt><dd>{formatCedis(pkg.amount)}</dd></div>
-          {deposit > 0 && <div><dt>Deposit after I confirm</dt><dd>{formatCedis(deposit)}</dd></div>}
-        </dl>
-        <button type="button" className="bk2-confirm bk-press" onClick={onClose}>Done</button>
-      </div>
     </div>
   )
 }
