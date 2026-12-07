@@ -2,10 +2,14 @@ import { useMemo, useState } from 'react'
 import AdminModal from './AdminModal.jsx'
 import MonthCalendar from './MonthCalendar.jsx'
 import { BookingStatusBadge, PaymentStatusBadge } from './StatusBadge.jsx'
+import PaymentReceiptModal from './PaymentReceiptModal.jsx'
 import * as bookingsService from '../../services/bookingsService.js'
 import * as paymentsService from '../../services/paymentsService.js'
 import * as slotsService from '../../services/slotsService.js'
 import * as notificationsService from '../../services/notificationsService.js'
+import * as demoTour from '../../services/demoTour.js'
+import { useDemoData } from '../../services/demoStorage.js'
+import { toIsoDate } from './MonthCalendar.jsx'
 import { formatCedis, METHOD_LABEL, fromIsoDate } from '../../utils/adminFormat.js'
 
 function shortDate(iso) {
@@ -34,10 +38,23 @@ function slotLabelFor(slotIds) {
   return `${chunk[0].start} – ${chunk[chunk.length - 1].end} (${chunk.length} slots)`
 }
 
+// wa.me wants the number with country code, digits only.
+function whatsappHref(phone) {
+  return `https://wa.me/${String(phone || '').replace(/\D/g, '')}`
+}
+
 export default function BookingDetailModal({ id, onClose, onChanged }) {
-  const booking = bookingsService.getById(id)
-  const payments = booking ? paymentsService.getByBookingId(id) : []
-  const [action, setAction] = useState(null) // null | 'reject' | 'reschedule' | 'cancel'
+  // Re-read after every change (a payment recorded here, or anywhere else).
+  const { booking, payments } = useDemoData(() => {
+    const b = bookingsService.getById(id)
+    return { booking: b, payments: b ? paymentsService.getByBookingId(id) : [] }
+  })
+  const [action, setAction] = useState(null) // null | 'reject' | 'reschedule' | 'cancel' | 'payment'
+  const [payForm, setPayForm] = useState({ amount: '', method: 'momo', day: '' })
+  const [payError, setPayError] = useState('')
+  const [receipt, setReceipt] = useState(null) // { id, container } of the receipt on show
+  const [today] = useState(() => toIsoDate(new Date()))
+  const [savedNote, setSavedNote] = useState('') // shown in the window after a payment
   const [rejectReason, setRejectReason] = useState('')
   const [newDate, setNewDate] = useState(booking?.date || '')
   const [newSlotIds, setNewSlotIds] = useState([])
@@ -81,16 +98,17 @@ export default function BookingDetailModal({ id, onClose, onChanged }) {
     )
   }
 
-  const paidTotal = payments
-    .filter((p) => p.status === 'paid' || p.status === 'deposit_paid')
-    .reduce((sum, p) => sum + p.amount, 0)
-  const balance = Math.max(0, booking.totalAmount - paidTotal)
+  const paidTotal = paymentsService.getBookingPaid(booking.id)
+  const balance = paymentsService.getBookingBalance(booking)
 
   const canAccept = booking.status === 'pending'
   const canReject = booking.status === 'pending'
   const canReschedule = booking.status === 'pending' || booking.status === 'confirmed'
   const canComplete = booking.status === 'confirmed'
   const canCancel = booking.status === 'pending' || booking.status === 'confirmed'
+  const canPay = (booking.status === 'confirmed' || booking.status === 'completed') && balance > 0
+  const suggestion = paymentsService.suggestPayment(booking)
+  const receiptPayment = receipt ? payments.find((p) => p.id === receipt.id) : null
 
   function finish(message) {
     onChanged(message)
@@ -105,6 +123,7 @@ export default function BookingDetailModal({ id, onClose, onChanged }) {
       return
     }
     bookingsService.update(id, { status: 'confirmed' })
+    demoTour.markDone('accept')
     finish(`Accepted ${booking.clientName}'s booking.`)
   }
 
@@ -141,6 +160,44 @@ export default function BookingDetailModal({ id, onClose, onChanged }) {
     finish(`Cancelled ${booking.clientName}'s booking.`)
   }
 
+  function openPayment() {
+    setPayForm({ amount: String(suggestion.suggested), method: 'momo', day: today })
+    setPayError('')
+    setSavedNote('')
+    setAction('payment')
+  }
+
+  function handlePayChange(e) {
+    const { name, value } = e.target
+    setPayForm((f) => ({ ...f, [name]: value }))
+    setPayError('')
+  }
+
+  function handleRecordPayment(e) {
+    e.preventDefault()
+    let created
+    try {
+      created = paymentsService.recordPayment({ bookingId: id, ...payForm })
+    } catch (err) {
+      setPayError(err.message)
+      return
+    }
+    const what = created.status === 'deposit_paid' ? `a ${formatCedis(created.amount)} deposit` : formatCedis(created.amount)
+    try {
+      notificationsService.add({
+        type: 'payment_received',
+        message: `${booking.clientName} paid ${what} by ${METHOD_LABEL[created.method]}`,
+        targetType: 'payment',
+        targetId: created.id,
+      })
+    } catch { /* ignore */ }
+    demoTour.markDone('payment')
+    const note = `Recorded ${formatCedis(created.amount)} from ${booking.clientName}.`
+    onChanged(note)
+    setSavedNote(note)
+    setAction(null) // back to the details, where Paid and Balance now show it
+  }
+
   function handleComplete() {
     bookingsService.update(id, { status: 'completed' })
     finish(`Marked ${booking.clientName}'s booking as completed.`)
@@ -164,6 +221,7 @@ export default function BookingDetailModal({ id, onClose, onChanged }) {
 
         {!action && (
           <>
+            {savedNote && <p className="booking-saved-note" role="status">{savedNote}</p>}
             <div className="booking-detail-grid">
               <section className="booking-detail-section">
                 <h3>Contact</h3>
@@ -171,6 +229,14 @@ export default function BookingDetailModal({ id, onClose, onChanged }) {
                   <dt>Phone</dt>
                   <dd>
                     <a href={`tel:${booking.phone.replace(/\s+/g, '')}`}>{booking.phone}</a>
+                    <a
+                      className="booking-whatsapp"
+                      href={whatsappHref(booking.phone)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      WhatsApp
+                    </a>
                   </dd>
                   <dt>Email</dt>
                   <dd>
@@ -234,6 +300,9 @@ export default function BookingDetailModal({ id, onClose, onChanged }) {
                         <span className="payment-list-method">{METHOD_LABEL[p.method] || p.method}</span>
                         <span className="payment-list-amount">{formatCedis(p.amount)}</span>
                         <PaymentStatusBadge status={p.status} />
+                        <button type="button" className="payment-list-receipt" onClick={(e) => setReceipt({ id: p.id, container: e.currentTarget.closest('dialog') })}>
+                          Receipt
+                        </button>
                       </li>
                     ))}
                   </ul>
@@ -246,6 +315,11 @@ export default function BookingDetailModal({ id, onClose, onChanged }) {
               {canAccept && (
                 <button type="button" className="btn btn-primary" onClick={handleAccept}>
                   Accept
+                </button>
+              )}
+              {canPay && (
+                <button type="button" className="btn btn-primary" onClick={openPayment}>
+                  Record payment
                 </button>
               )}
               {canReject && (
@@ -268,11 +342,68 @@ export default function BookingDetailModal({ id, onClose, onChanged }) {
                   Cancel booking
                 </button>
               )}
-              {!canAccept && !canReject && !canReschedule && !canComplete && !canCancel && (
+              {!canAccept && !canPay && !canReject && !canReschedule && !canComplete && !canCancel && (
                 <p className="muted">No actions available for this status.</p>
               )}
             </footer>
           </>
+        )}
+
+        {action === 'payment' && (
+          <form className="booking-action-form" onSubmit={handleRecordPayment} noValidate>
+            <h3>Record payment</h3>
+            <p className="muted">
+              Money you received from {booking.clientName}. It shows on the booking, in Payments and on the Dashboard.
+            </p>
+            <div className="booking-pay-grid">
+              <div className="form-field">
+                <label htmlFor="pay-amount">Amount (GH₵)</label>
+                <input
+                  id="pay-amount"
+                  name="amount"
+                  type="number"
+                  inputMode="decimal"
+                  min="0.01"
+                  step="0.01"
+                  value={payForm.amount}
+                  onChange={handlePayChange}
+                  aria-describedby="pay-amount-hint"
+                />
+                <p id="pay-amount-hint" className="booking-pay-hint">
+                  Balance {formatCedis(suggestion.balance)}
+                  {suggestion.deposit > 0 && suggestion.deposit < suggestion.balance ? ` · deposit ${formatCedis(suggestion.deposit)}` : ''}
+                </p>
+              </div>
+              <div className="form-field">
+                <label htmlFor="pay-method">Method</label>
+                <select id="pay-method" name="method" value={payForm.method} onChange={handlePayChange}>
+                  {Object.entries(METHOD_LABEL).map(([value, label]) => (
+                    <option key={value} value={value}>{label}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="form-field">
+                <label htmlFor="pay-day">Date paid</label>
+                <input
+                  id="pay-day"
+                  name="day"
+                  type="date"
+                  max={today}
+                  value={payForm.day}
+                  onChange={handlePayChange}
+                />
+              </div>
+            </div>
+            {payError && <p className="form-error" role="alert">{payError}</p>}
+            <div className="admin-modal-actions">
+              <button type="button" className="btn btn-secondary" onClick={() => setAction(null)}>
+                Back
+              </button>
+              <button type="submit" className="btn btn-primary">
+                Save payment
+              </button>
+            </div>
+          </form>
         )}
 
         {action === 'reject' && (
@@ -374,6 +505,14 @@ export default function BookingDetailModal({ id, onClose, onChanged }) {
           </div>
         )}
       </div>
+      {receiptPayment && (
+        <PaymentReceiptModal
+          payment={receiptPayment}
+          booking={booking}
+          onClose={() => setReceipt(null)}
+          container={receipt.container}
+        />
+      )}
     </AdminModal>
   )
 }

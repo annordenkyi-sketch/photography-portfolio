@@ -1,43 +1,51 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { Link } from 'react-router-dom'
 import { PaymentStatusBadge } from './StatusBadge.jsx'
 import PaymentReceiptModal from './PaymentReceiptModal.jsx'
 import useDialogFocus from './useDialogFocus.js'
 import * as bookingsService from '../../services/bookingsService.js'
 import * as paymentsService from '../../services/paymentsService.js'
+import { useDemoData } from '../../services/demoStorage.js'
 import { formatCedis, METHOD_LABEL, fromIsoDate } from '../../utils/adminFormat.js'
 
 // Payment timestamps are full ISO times; shoot dates are 'YYYY-MM-DD'.
-function formatDate(iso) {
-  const d = iso.length === 10 ? fromIsoDate(iso) : new Date(iso)
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
-}
 function formatDateTime(iso) {
   const d = new Date(iso)
-  return `${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })} · ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
+  return `${d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}, ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
+}
+function shootDate(iso) {
+  return fromIsoDate(iso).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
 }
 
-// Side-panel detail. Slides in from the right on desktop, from the bottom
-// as a sheet on mobile. Not a native <dialog> because we want fixed
-// positioning + explicit animation.
+// Payment side panel, laid out like a receipt: the amount in the middle,
+// then plain label–value rows (the details), then the booking's balance as a
+// short sum. One visual style throughout. Slides in from the right on
+// desktop and up from the bottom as a sheet on phones.
 export default function PaymentDetailDrawer({ paymentId, onClose }) {
-  const payment = useMemo(
-    () => paymentsService.getAll().find((p) => p.id === paymentId) || null,
-    [paymentId],
-  )
-  const booking = payment ? bookingsService.getById(payment.bookingId) : null
-  const clientPayments = useMemo(() => {
-    if (!booking) return []
-    return bookingsService
-      .getAll()
-      .filter((b) => b.clientName === booking.clientName)
-      .flatMap((b) => paymentsService.getByBookingId(b.id).map((p) => ({ ...p, _booking: b })))
-      .sort((a, b) => b.date.localeCompare(a.date))
-  }, [booking])
-
+  // Re-read whenever payments change (a refund here updates it at once).
+  const { payment, booking } = useDemoData(() => {
+    const pay = paymentsService.getAll().find((p) => p.id === paymentId) || null
+    return { payment: pay, booking: pay ? bookingsService.getById(pay.bookingId) : null }
+  })
+  const [refunding, setRefunding] = useState(false)
+  const [refundReason, setRefundReason] = useState('')
   const [showReceipt, setShowReceipt] = useState(false)
   const panelRef = useRef(null)
-  // Focus goes into the drawer, stays there (unless the receipt is on top),
+  const reasonRef = useRef(null)
+  const refundLinkRef = useRef(null)
+  const receiptBtnRef = useRef(null)
+  const lastRefunding = useRef(refunding)
+  // Keyboard focus follows the refund form: into the reason box when it
+  // opens; back to Refund (or View receipt once refunded) when it closes.
+  // Only on a real change (not on open, nor React's development re-run).
+  useEffect(() => {
+    if (lastRefunding.current === refunding) return
+    lastRefunding.current = refunding
+    if (refunding) reasonRef.current?.focus()
+    else (refundLinkRef.current || receiptBtnRef.current)?.focus()
+  }, [refunding])
+  // Focus goes into the panel, stays there (unless the receipt is on top),
   // and returns to the payment row when it closes.
   useDialogFocus(panelRef, !showReceipt)
 
@@ -48,7 +56,7 @@ export default function PaymentDetailDrawer({ paymentId, onClose }) {
     return () => { document.body.style.overflow = prev }
   }, [])
 
-  // Escape closes the drawer — unless the receipt is open on top of it, in
+  // Escape closes the panel — unless the receipt is open on top of it, in
   // which case Escape closes only the receipt (it has its own handler).
   useEffect(() => {
     if (showReceipt) return undefined
@@ -57,10 +65,34 @@ export default function PaymentDetailDrawer({ paymentId, onClose }) {
     return () => document.removeEventListener('keydown', onKey)
   }, [onClose, showReceipt])
 
+  // The payment can vanish while the panel is open (demo reset in another
+  // tab, the daily sample refresh): close properly instead of staying as an
+  // invisible panel that still locks the page.
+  useEffect(() => {
+    if (!payment) onClose()
+  }, [payment, onClose])
+
   if (!payment) return null
 
-  const paidForBooking = booking ? paymentsService.getBookingPaid(booking.id) : 0
-  const balance = booking ? Math.max(0, booking.totalAmount - paidForBooking) : 0
+  const refunded = payment.status === 'refunded'
+  const paid = booking ? paymentsService.getBookingPaid(booking.id) : 0
+  const balance = paymentsService.getBookingBalance(booking)
+  // Same rule as the Dashboard's outstanding total: cancelled or rejected
+  // bookings are never owed, a pending request isn't owed yet.
+  const balanceNote = !booking ? null
+    : booking.status === 'cancelled' ? { text: `${formatCedis(balance)} · Booking cancelled`, tone: 'pr-quiet' }
+      : booking.status === 'rejected' ? { text: `${formatCedis(balance)} · Request rejected`, tone: 'pr-quiet' }
+        : booking.status === 'pending' && balance > 0 ? { text: `${formatCedis(balance)} · Not due yet`, tone: 'pr-quiet' }
+          : balance > 0 ? { text: `${formatCedis(balance)} still owed`, tone: 'pr-owed' }
+            : { text: `${formatCedis(0)} · Cleared`, tone: 'pr-cleared' }
+
+  function handleRefund(e) {
+    e.preventDefault()
+    if (!refundReason.trim()) return
+    paymentsService.refund(payment.id, refundReason.trim())
+    setRefunding(false)
+    setRefundReason('')
+  }
 
   return createPortal(
     <>
@@ -71,19 +103,10 @@ export default function PaymentDetailDrawer({ paymentId, onClose }) {
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
-        aria-labelledby="pdd-title"
+        aria-labelledby="pr-heading pdd-title"
       >
-        <header className="payment-drawer-header">
-          <div>
-            <p className="admin-modal-eyebrow">Payment · {payment.id}</p>
-            <h2 id="pdd-title">
-              {formatCedis(payment.amount)}
-              <span className="muted"> · {METHOD_LABEL[payment.method] || payment.method}</span>
-            </h2>
-            <div className="payment-drawer-badge">
-              <PaymentStatusBadge status={payment.status} />
-            </div>
-          </div>
+        <header className="pr-top">
+          <p id="pr-heading" className="pr-heading">{refunded ? 'Refunded payment' : 'Payment'}</p>
           <button
             type="button"
             className="booking-modal-close"
@@ -92,85 +115,72 @@ export default function PaymentDetailDrawer({ paymentId, onClose }) {
           >×</button>
         </header>
 
-        <div className="payment-drawer-body">
-          <section className="booking-detail-section">
-            <h3>Payment</h3>
-            <dl className="booking-detail-dl">
-              <dt>Reference</dt><dd>{payment.id}</dd>
-              <dt>Received</dt><dd>{formatDateTime(payment.date)}</dd>
-              <dt>Method</dt><dd>{METHOD_LABEL[payment.method] || payment.method}</dd>
-              {payment.note && (<><dt>Note</dt><dd>{payment.note}</dd></>)}
-              {payment.refundReason && (
-                <>
-                  <dt>Refund reason</dt><dd>{payment.refundReason}</dd>
-                  <dt>Refunded</dt><dd>{formatDateTime(payment.refundedAt)}</dd>
-                </>
-              )}
-            </dl>
-          </section>
+        <div className="payment-drawer-body pr-body">
+          <div className="pr-amount-block">
+            <p id="pdd-title" className="pr-amount">{formatCedis(payment.amount)}</p>
+            <PaymentStatusBadge status={payment.status} />
+            <p className="pr-received">Received {formatDateTime(payment.date)}</p>
+          </div>
+
+          <dl className="pr-rows pr-details">
+            {booking && (<><dt>Client</dt><dd>{booking.clientName}</dd></>)}
+            {booking && (<><dt>Booking</dt><dd>{booking.package} · {shootDate(booking.date)}</dd></>)}
+            <dt>Method</dt><dd>{METHOD_LABEL[payment.method] || payment.method}</dd>
+            <dt>Reference</dt><dd className="pr-num">{payment.id}</dd>
+            {payment.note && (<><dt>Note</dt><dd>{payment.note}</dd></>)}
+            {refunded && (<><dt>Refunded</dt><dd>{payment.refundedAt ? formatDateTime(payment.refundedAt) : 'Yes'}</dd></>)}
+            {refunded && payment.refundReason && (<><dt>Reason</dt><dd>{payment.refundReason}</dd></>)}
+          </dl>
 
           {booking && (
             <>
-              <section className="booking-detail-section">
-                <h3>Booking</h3>
-                <dl className="booking-detail-dl">
-                  <dt>Client</dt><dd>{booking.clientName}</dd>
-                  <dt>Phone</dt><dd><a href={`tel:${booking.phone.replace(/\s+/g, '')}`}>{booking.phone}</a></dd>
-                  <dt>Package</dt><dd>{booking.package}</dd>
-                  <dt>Shoot date</dt><dd>{formatDate(booking.date)}</dd>
-                  <dt>Location</dt><dd>{booking.location}</dd>
-                </dl>
-              </section>
-
-              <section className="payment-summary">
-                <h3>Balance on this booking</h3>
-                <div className="payment-totals">
-                  <div>
-                    <span>Total</span>
-                    <strong>{formatCedis(booking.totalAmount)}</strong>
-                  </div>
-                  <div>
-                    <span>Paid</span>
-                    <strong>{formatCedis(paidForBooking)}</strong>
-                  </div>
-                  <div className={balance > 0 ? 'balance-outstanding' : 'balance-cleared'}>
-                    <span>Balance</span>
-                    <strong>{formatCedis(balance)}</strong>
-                  </div>
-                </div>
-              </section>
-
-              <section>
-                <h3 className="pdd-section-title">
-                  Full payment history — {booking.clientName}
-                </h3>
-                {clientPayments.length === 0 ? (
-                  <p className="muted">No other payments on record.</p>
-                ) : (
-                  <ul className="payment-list">
-                    {clientPayments.map((p) => (
-                      <li key={p.id}>
-                        <span className="payment-list-date">{formatDate(p.date)}</span>
-                        <span className="payment-list-method">
-                          {METHOD_LABEL[p.method] || p.method} · {p._booking?.package}
-                        </span>
-                        <span className="payment-list-amount">{formatCedis(p.amount)}</span>
-                        <PaymentStatusBadge status={p.status} />
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
+              <dl className="pr-rows pr-sum">
+                <dt>Booking total</dt><dd>{formatCedis(booking.totalAmount)}</dd>
+                <dt>Paid so far</dt><dd>{formatCedis(paid)}</dd>
+                <dt className="pr-sum-total">Balance</dt>
+                <dd className={`pr-sum-total ${balanceNote.tone}`}>{balanceNote.text}</dd>
+              </dl>
+              <Link to={`/admin/bookings?open=${booking.id}`} className="pr-open-booking" onClick={onClose}>
+                Open booking <span aria-hidden="true">→</span>
+              </Link>
             </>
           )}
         </div>
 
-        <footer className="payment-drawer-footer">
-          <button type="button" className="btn btn-secondary" onClick={onClose}>Close</button>
-          <button type="button" className="btn btn-primary" onClick={() => setShowReceipt(true)}>
-            View receipt
-          </button>
-        </footer>
+        {refunding ? (
+          <form className="payment-drawer-refund" onSubmit={handleRefund}>
+            <label htmlFor="refund-reason">Why is this payment being refunded?</label>
+            <textarea
+              id="refund-reason"
+              ref={reasonRef}
+              rows="3"
+              value={refundReason}
+              onChange={(e) => setRefundReason(e.target.value)}
+              placeholder="E.g. Shoot cancelled by the client."
+              required
+            />
+            <p className="muted">The balance on the booking goes back up by {formatCedis(payment.amount)}.</p>
+            <div className="payment-drawer-refund-actions">
+              <button type="button" className="btn btn-secondary" onClick={() => { setRefunding(false); setRefundReason('') }}>
+                Back
+              </button>
+              <button type="submit" className="btn btn-danger" disabled={!refundReason.trim()}>
+                Refund {formatCedis(payment.amount)}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <footer className="payment-drawer-footer">
+            {!refunded && (
+              <button type="button" className="pd-refund-link" ref={refundLinkRef} onClick={() => setRefunding(true)}>
+                Refund
+              </button>
+            )}
+            <button type="button" className="btn btn-primary" ref={receiptBtnRef} onClick={() => setShowReceipt(true)}>
+              View receipt
+            </button>
+          </footer>
+        )}
 
         {showReceipt && (
           <PaymentReceiptModal

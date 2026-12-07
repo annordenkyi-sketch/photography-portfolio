@@ -8,6 +8,15 @@ import * as slotsService from '../../services/slotsService.js'
 import { useDemoVersion } from '../../services/demoStorage.js'
 import useToast from '../../components/admin/useToast.jsx'
 import useConfirm from '../../components/admin/useConfirm.jsx'
+import * as demoTour from '../../services/demoTour.js'
+
+// Sunday that starts the week containing `date` (the week view starts on Sunday).
+function weekStartOf(date) {
+  const d = new Date(date)
+  d.setDate(d.getDate() - d.getDay())
+  d.setHours(0, 0, 0, 0)
+  return d
+}
 
 function formatHuman(iso) {
   return new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', {
@@ -19,12 +28,7 @@ export default function AdminCalendar() {
   const today = new Date()
   const [view, setView] = useState('month') // 'month' | 'week'
   const [monthView, setMonthView] = useState({ month: today.getMonth(), year: today.getFullYear() })
-  const [weekStart, setWeekStart] = useState(() => {
-    const d = new Date(today)
-    d.setDate(d.getDate() - d.getDay()) // back to Sunday
-    d.setHours(0, 0, 0, 0)
-    return d
-  })
+  const [weekStart, setWeekStart] = useState(() => weekStartOf(today))
   const [selectedDate, setSelectedDate] = useState(toIsoDate(today))
   const [showSettings, setShowSettings] = useState(false)
   const [addDefaultDate, setAddDefaultDate] = useState(null)
@@ -81,6 +85,7 @@ export default function AdminCalendar() {
     })
     if (!ok) return
     slotsService.blockDay(selectedDate)
+    demoTour.markDone('block')
     handleChanged(`Blocked ${formatHuman(selectedDate)}.`)
   }
 
@@ -95,8 +100,17 @@ export default function AdminCalendar() {
       handleChanged('Slot opened.')
     } else {
       slotsService.blockSlot(selectedDate, slotId)
+      demoTour.markDone('block')
       handleChanged('Slot blocked.')
     }
+  }
+
+  // Back to today in both views.
+  function goToday() {
+    const now = new Date()
+    setMonthView({ month: now.getMonth(), year: now.getFullYear() })
+    setWeekStart(weekStartOf(now))
+    setSelectedDate(toIsoDate(now))
   }
 
   function changeWeek(delta) {
@@ -126,6 +140,7 @@ export default function AdminCalendar() {
           <p>Slot availability across the studio's working days.</p>
         </div>
         <div className="admin-calendar-controls">
+          <button type="button" className="btn btn-secondary" onClick={goToday}>Today</button>
           <div className="admin-view-toggle" role="group" aria-label="Calendar view">
             <button type="button" className={view === 'month' ? 'is-active' : ''} aria-pressed={view === 'month'} onClick={() => setView('month')}>Month</button>
             <button type="button" className={view === 'week' ? 'is-active' : ''} aria-pressed={view === 'week'} onClick={() => setView('week')}>Week</button>

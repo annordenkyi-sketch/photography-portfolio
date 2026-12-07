@@ -9,6 +9,7 @@ import * as paymentsService from '../../services/paymentsService.js'
 import * as slotsService from '../../services/slotsService.js'
 import * as notificationsService from '../../services/notificationsService.js'
 import * as portfolioService from '../../services/portfolioService.js'
+import * as demoTour from '../../services/demoTour.js'
 
 function formatDateTime(iso) {
   if (!iso) return 'Not available'
@@ -302,6 +303,7 @@ function DemoDataCard({ onDone, confirm }) {
     notificationsService.reset()
     studioProfile.reset()
     authService.resetCredentials()
+    demoTour.reset()
     try { await portfolioService.reset() } catch { /* ignore */ }
     onDone('Demo data cleared — reloading…')
     window.setTimeout(() => window.location.reload(), 400)
@@ -318,6 +320,13 @@ function DemoDataCard({ onDone, confirm }) {
         </p>
       </header>
       <div className="settings-form-actions">
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={() => { demoTour.setHidden(false); onDone('The checklist is back on the Dashboard.') }}
+        >
+          Show the demo checklist again
+        </button>
         <button type="button" className="btn btn-danger" onClick={handleReset}>
           Reset demo data
         </button>

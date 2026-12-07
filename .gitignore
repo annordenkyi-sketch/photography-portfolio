@@ -32,3 +32,6 @@ Thumbs.db
 
 # Personal Claude Code settings (keep the project-scoped skills tracked)
 .claude/settings.local.json
+
+# Superpowers working notes and brainstorm mockups (local only)
+.superpowers/

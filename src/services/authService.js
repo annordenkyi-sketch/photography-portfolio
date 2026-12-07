@@ -42,6 +42,13 @@ export function resetCredentials() {
   try { localStorage.removeItem(LAST_LOGIN_KEY) } catch { /* ignore */ }
 }
 
+// True once the admin has changed the demo email or password in Settings
+// (then the login page stops showing the demo details).
+export function hasCustomCredentials() {
+  try { return localStorage.getItem(CREDS_KEY) !== null }
+  catch { return false }
+}
+
 export function getLastLogin() {
   try { return localStorage.getItem(LAST_LOGIN_KEY) || null }
   catch { return null }

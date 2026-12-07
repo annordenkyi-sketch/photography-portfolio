@@ -1059,8 +1059,102 @@ body:has(.admin-shell) {
   border-bottom: 1px solid var(--admin-border);
 }
 
-.dash-payment-row:last-child {
+.dash-payment-list li:last-child .dash-payment-row {
   border-bottom: none;
+}
+
+/* Dashboard shoots and payments are buttons that open the booking / payment. */
+button.shoot-card,
+button.dash-payment-row {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+button.shoot-card { display: block; }
+button.dash-payment-row { background: transparent; border: 0; border-bottom: 1px solid var(--admin-border); }
+@media (hover: hover) and (pointer: fine) {
+  button.shoot-card:hover { border-color: var(--color-accent-line); }
+  button.dash-payment-row:hover { background: var(--admin-surface-soft); }
+}
+
+/* "Try the demo" checklist */
+.demo-tour {
+  padding: 1rem 1.25rem 1.1rem;
+  border: 1px solid var(--admin-border);
+  border-left: 3px solid var(--color-accent);
+  border-radius: 12px;
+  background: var(--admin-surface);
+}
+.demo-tour-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+}
+.demo-tour-head h2 { margin: 0; font-size: 1rem; font-weight: 600; color: var(--admin-text); }
+.demo-tour-progress { margin: 0.15rem 0 0; font-size: 0.82rem; color: var(--admin-text-muted); }
+.demo-tour-hide {
+  min-height: 36px;
+  padding: 0 0.75rem;
+  border: 1px solid var(--admin-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--admin-text-muted);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+@media (pointer: coarse) { .demo-tour-hide { min-height: 44px; } }
+@media (hover: hover) and (pointer: fine) { .demo-tour-hide:hover { color: var(--admin-text); } }
+.demo-tour-list {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.35rem 1.25rem;
+}
+.demo-tour-item {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 36px;
+  font-size: 0.9rem;
+}
+.demo-tour-check {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--admin-border-strong, var(--color-border-strong));
+  border-radius: 50%;
+}
+.demo-tour-item.is-done .demo-tour-check {
+  border-color: var(--color-success);
+  background: var(--color-success);
+  color: var(--color-on-fill);
+}
+.demo-tour-link { color: var(--color-accent-text); font-weight: 500; text-decoration: none; }
+@media (hover: hover) and (pointer: fine) { .demo-tour-link:hover { text-decoration: underline; } }
+.demo-tour-text { color: var(--admin-text); }
+.demo-tour-hint { color: var(--admin-text-muted); font-size: 0.82rem; }
+.demo-tour-item.is-done .demo-tour-link,
+.demo-tour-item.is-done .demo-tour-text { color: var(--admin-text-muted); text-decoration: line-through; }
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .dash-payment-main {
@@ -2127,6 +2221,73 @@ body:has(.admin-shell) {
 .payment-list-method { color: var(--admin-text-muted); }
 .payment-list-amount { font-weight: 500; }
 
+/* Booking window: each payment row ends with a "Receipt" button. */
+.booking-detail-section .payment-list li { grid-template-columns: 1fr auto auto auto auto; }
+.payment-list-receipt {
+  min-height: 32px;
+  padding: 0 0.6rem;
+  border: 1px solid var(--admin-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--admin-text);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) {
+  .payment-list-receipt:hover { border-color: var(--admin-accent); color: var(--admin-accent); }
+}
+@media (max-width: 560px) {
+  .booking-detail-section .payment-list li { grid-template-columns: 1fr auto; row-gap: 0.4rem; }
+  .payment-list-receipt { grid-column: 1 / -1; justify-self: start; min-height: 40px; }
+}
+
+/* WhatsApp link next to the phone number */
+.booking-detail-dl dd .booking-whatsapp {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 0.6rem;
+  padding: 0.1rem 0.55rem;
+  border: 1px solid var(--color-success-line);
+  border-radius: 999px;
+  background: var(--color-success-soft);
+  color: var(--color-success-text);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+@media (pointer: coarse) {
+  .booking-detail-dl dd .booking-whatsapp { padding: 0.45rem 0.8rem; margin-top: 0.35rem; }
+}
+
+/* Record payment form */
+.booking-pay-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr;
+  gap: 0.9rem;
+  align-items: start;
+}
+@media (max-width: 560px) {
+  .booking-pay-grid { grid-template-columns: 1fr; }
+}
+.booking-pay-grid input,
+.booking-pay-grid select { font-size: 16px; }
+.booking-pay-hint {
+  margin: 0.35rem 0 0;
+  color: var(--admin-text-muted);
+  font-size: 0.8rem;
+}
+.booking-saved-note {
+  margin: 0 0 var(--space-4);
+  padding: 0.6rem 0.85rem;
+  border: 1px solid var(--color-success-line);
+  border-radius: 10px;
+  background: var(--color-success-soft);
+  color: var(--color-success-text);
+  font-size: 0.88rem;
+  font-weight: 500;
+}
+
 /* Action sub-forms inside modal */
 .booking-action-form h3 {
   margin: 0 0 0.4rem;
@@ -2234,7 +2395,8 @@ body:has(.admin-shell) {
    ======================================================================== */
 
 .admin-layout,
-.admin-shell {
+.admin-shell,
+.payment-drawer { /* the payment panel is placed outside .admin-layout */
   /* Admin tokens map onto the shared design tokens so the whole product
      stays consistent. Change a value in :root to re-theme everywhere. */
   --admin-bg: var(--neutral-0);
@@ -2747,11 +2909,13 @@ body:has(.admin-shell) {
 
 /* --- Status badges (readable on white) --------------------------------- */
 .admin-layout .status-badge--paid,
-.admin-layout .status-badge--confirmed {
+.admin-layout .status-badge--confirmed,
+.payment-drawer .status-badge--paid {
   background: var(--color-success-soft); color: var(--color-success-text); border-color: var(--color-success-line);
 }
 .admin-layout .status-badge--deposit_paid,
-.admin-layout .status-badge--pending {
+.admin-layout .status-badge--pending,
+.payment-drawer .status-badge--deposit_paid {
   background: var(--color-warning-soft); color: var(--color-warning-text); border-color: var(--color-warning-line);
 }
 .admin-layout .status-badge--completed {
@@ -2762,7 +2926,8 @@ body:has(.admin-shell) {
   background: var(--color-danger-soft); color: var(--color-danger-text); border-color: var(--color-danger-line);
 }
 .admin-layout .status-badge--cancelled,
-.admin-layout .status-badge--refunded {
+.admin-layout .status-badge--refunded,
+.payment-drawer .status-badge--refunded {
   background: var(--neutral-100); color: var(--neutral-600); border-color: var(--neutral-300);
 }
 
@@ -3316,6 +3481,44 @@ body:has(.admin-shell) {
   background: var(--neutral-50);
 }
 
+/* Refund: a quiet red text button on the left, away from View receipt. */
+.pd-refund-link {
+  margin-right: auto;
+  min-height: 44px;
+  padding: 0 0.25rem;
+  border: 0;
+  background: transparent;
+  color: var(--color-danger-text);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) { .pd-refund-link:hover { text-decoration: underline; } }
+.payment-drawer-refund {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-6);
+  border-top: 1px solid var(--neutral-200);
+  flex-shrink: 0;
+  background: var(--neutral-50);
+}
+.payment-drawer-refund label { font-weight: 600; font-size: 0.9rem; color: var(--admin-text); }
+.payment-drawer-refund textarea {
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--color-field-border);
+  border-radius: 8px;
+  background: var(--admin-surface);
+  color: var(--admin-text);
+  font: inherit;
+  font-size: 16px;
+  resize: vertical;
+}
+.payment-drawer-refund .muted { margin: 0; font-size: 0.85rem; }
+.payment-drawer-refund-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
+
 .payment-drawer .booking-modal-close {
   color: var(--neutral-500);
 }
@@ -3325,31 +3528,74 @@ body:has(.admin-shell) {
   color: var(--neutral-900);
 }
 
-.payment-drawer .booking-detail-section h3,
-.payment-drawer .pdd-section-title,
-.payment-drawer .payment-summary h3 {
-  margin: 0 0 var(--space-2);
-  font-size: var(--fs-xs);
-  color: var(--neutral-500);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+.payment-drawer .muted { color: var(--neutral-500); }
+
+/* --- Payment panel, receipt layout (pr-) ------------------------------ */
+.pr-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--space-3) var(--space-6);
+  border-bottom: 1px solid var(--neutral-200);
+  flex-shrink: 0;
+}
+.pr-heading { margin: 0; font-size: 0.9rem; font-weight: 600; color: var(--neutral-700); }
+.pr-body { gap: 0; padding-top: var(--space-6); }
+.pr-amount-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+  padding-bottom: var(--space-6);
+  text-align: center;
+}
+.pr-amount {
+  margin: 0;
+  font-size: clamp(2rem, 1.5rem + 1.8vw, 2.6rem);
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  color: var(--neutral-900);
+  font-variant-numeric: tabular-nums;
+}
+.pr-received { margin: 0; color: var(--neutral-500); font-size: 0.9rem; }
+.pr-rows {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  column-gap: var(--space-4);
+  row-gap: 0.7rem;
+  margin: 0;
+  padding: var(--space-5) 0;
+  border-top: 1px solid var(--neutral-200);
+  font-size: 0.93rem;
+}
+.pr-rows dt { color: var(--neutral-500); }
+.pr-rows dd { margin: 0; color: var(--neutral-900); overflow-wrap: anywhere; }
+.pr-num { font-variant-numeric: tabular-nums; }
+.pr-rows.pr-sum { column-gap: 0; } /* one unbroken dashed line above Balance (beats the phone rule too) */
+.pr-sum dd { text-align: right; font-variant-numeric: tabular-nums; }
+.pr-sum .pr-sum-total {
+  padding-top: 0.7rem;
+  border-top: 1px dashed var(--neutral-200);
+  color: var(--neutral-900);
   font-weight: 600;
 }
-
-.payment-drawer .booking-detail-dl dt { color: var(--neutral-500); }
-.payment-drawer .booking-detail-dl dd { color: var(--neutral-900); }
-.payment-drawer .booking-detail-dl dd a { color: var(--brand-accent-strong); }
-
-.payment-drawer .payment-summary {
-  padding: var(--space-4);
-  background: var(--neutral-50);
-  border: 1px solid var(--neutral-200);
-  border-radius: var(--radius-md);
+.pr-sum dd.pr-owed { color: var(--color-danger-text); }
+.pr-sum dd.pr-cleared { color: var(--color-success-text); }
+.pr-sum dd.pr-quiet { color: var(--neutral-500); }
+.pr-open-booking {
+  align-self: flex-start;
+  padding: 0.25rem 0;
+  color: var(--color-accent-text);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
 }
-.payment-drawer .payment-totals span { color: var(--neutral-500); }
-.payment-drawer .payment-totals strong { color: var(--neutral-900); }
-.payment-drawer .payment-list li { background: var(--neutral-50); }
-.payment-drawer .muted { color: var(--neutral-500); }
+@media (hover: hover) and (pointer: fine) { .pr-open-booking:hover { text-decoration: underline; } }
+@media (pointer: coarse) { .pr-open-booking { min-height: 44px; display: inline-flex; align-items: center; } }
+@media (max-width: 420px) {
+  .pr-rows { grid-template-columns: 6.25rem minmax(0, 1fr); column-gap: var(--space-3); }
+}
 
 /* --- Receipt overlay (printable) -------------------------------------- */
 .receipt-overlay {
@@ -4883,9 +5129,27 @@ body:has(.admin-shell) {
 
 /* --- Print rules: show only the receipt ------------------------------- */
 @media print {
-  body > *:not(.receipt-overlay) {
+  body:not(:has(.receipt-overlay--nested)) > *:not(.receipt-overlay) {
     display: none !important;
   }
+  /* Receipt opened inside the booking window (a <dialog>): print only the
+     receipt and the elements that contain it. */
+  body:has(.receipt-overlay--nested) *:not(:has(.receipt-overlay--nested)):not(.receipt-overlay--nested):not(.receipt-overlay--nested *) {
+    display: none !important;
+  }
+  body:has(.receipt-overlay--nested) :has(.receipt-overlay--nested) {
+    position: static !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    max-width: none !important;
+    max-height: none !important;
+    width: auto !important;
+    overflow: visible !important;
+  }
+  dialog:has(.receipt-overlay--nested)::backdrop { background: transparent !important; backdrop-filter: none !important; }
   .receipt-overlay {
     position: static !important;
     background: transparent !important;
@@ -5125,6 +5389,66 @@ body:has(.admin-shell) {
 
 .admin-login-card .form-field {
   margin-bottom: 0;
+}
+
+/* Password field with a Show / Hide button inside it */
+.admin-password-wrap { position: relative; }
+.admin-password-wrap input { width: 100%; padding-right: 4.5rem; }
+.admin-password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 0.35rem;
+  transform: translateY(-50%);
+  min-width: 44px;
+  min-height: 36px;
+  padding: 0 0.6rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--admin-text-muted);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) {
+  .admin-password-toggle:hover { color: var(--admin-text); background: var(--admin-surface-soft); }
+}
+
+/* Demo login details under the form */
+.admin-login-demo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-top: var(--space-6);
+  padding: 0.75rem 0.9rem;
+  border: 1px dashed var(--admin-border);
+  border-radius: 10px;
+  color: var(--admin-text-muted);
+  font-size: 0.85rem;
+}
+.admin-login-demo p { margin: 0; }
+.admin-login-demo-label {
+  color: var(--admin-text);
+  font-weight: 600;
+}
+.admin-login-demo-fill {
+  min-height: 36px;
+  padding: 0 0.75rem;
+  border: 1px solid var(--admin-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-accent-text);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+@media (pointer: coarse) { .admin-login-demo-fill { min-height: 44px; } }
+@media (hover: hover) and (pointer: fine) {
+  .admin-login-demo-fill:hover { border-color: var(--color-accent-line); background: var(--color-accent-soft); }
 }
 
 .admin-login-card .admin-submit {

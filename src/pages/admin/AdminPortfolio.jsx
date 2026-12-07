@@ -7,6 +7,7 @@ import AdminWebsiteImages from './AdminWebsiteImages.jsx'
 import useToast from '../../components/admin/useToast.jsx'
 import useConfirm from '../../components/admin/useConfirm.jsx'
 import { formatRelativeTime } from '../../utils/formatRelativeTime.js'
+import * as demoTour from '../../services/demoTour.js'
 
 export default function AdminPortfolio() {
   const location = useLocation()
@@ -131,6 +132,7 @@ function PortfolioManager() {
       }
     }
     refresh()
+    if (uploaded > 0) demoTour.markDone('upload')
     const failed = files.length - uploaded
     // Clear the progress rows after a moment (longer when there are errors to read).
     window.setTimeout(() => setPending([]), failed ? 6000 : 2500)

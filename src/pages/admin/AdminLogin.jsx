@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { isAuthenticated, login } from '../../services/authService.js'
+import { hasCustomCredentials, isAuthenticated, login } from '../../services/authService.js'
+import { DEMO_ADMIN } from '../../data/adminAccount.js'
 import * as studioProfile from '../../services/studioProfileService.js'
 import { LOGIN_IMAGE } from '../../data/adminImagery.js'
 
@@ -19,10 +20,20 @@ export default function AdminLogin() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  // The demo details are shown until someone changes the login in Settings
+  // (then they'd be wrong).
+  const [showDemoHint] = useState(() => !hasCustomCredentials())
   const profile = studioProfile.getProfile()
 
   // Already logged in: skip the form.
   if (isAuthenticated()) return <Navigate to={destination(location.state)} replace />
+
+  function fillDemoLogin() {
+    setEmail(DEMO_ADMIN.email)
+    setPassword(DEMO_ADMIN.password)
+    setError('')
+  }
 
   function handleSubmit(e) {
     e.preventDefault()
@@ -84,15 +95,27 @@ export default function AdminLogin() {
 
             <div className="form-field">
               <label htmlFor="admin-password">Password</label>
-              <input
-                type="password"
-                id="admin-password"
-                name="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete="current-password"
-                required
-              />
+              <div className="admin-password-wrap">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  id="admin-password"
+                  name="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="current-password"
+                  required
+                />
+                <button
+                  type="button"
+                  className="admin-password-toggle"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-pressed={showPassword}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-controls="admin-password"
+                >
+                  {showPassword ? 'Hide' : 'Show'}
+                </button>
+              </div>
             </div>
 
             {error && (
@@ -105,6 +128,18 @@ export default function AdminLogin() {
               Log in
             </button>
           </form>
+
+          {showDemoHint && (
+            <div className="admin-login-demo">
+              <p>
+                <span className="admin-login-demo-label">Demo login</span>
+                {' '}{DEMO_ADMIN.email} · {DEMO_ADMIN.password}
+              </p>
+              <button type="button" className="admin-login-demo-fill" onClick={fillDemoLogin}>
+                Fill in demo login
+              </button>
+            </div>
+          )}
         </div>
       </section>
     </main>

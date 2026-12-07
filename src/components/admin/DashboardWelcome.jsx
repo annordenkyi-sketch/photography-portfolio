@@ -1,5 +1,7 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import * as bookingsService from '../../services/bookingsService.js'
+import * as studioProfile from '../../services/studioProfileService.js'
+import { useDemoData } from '../../services/demoStorage.js'
 import { DASHBOARD_WELCOME_IMAGE } from '../../data/adminImagery.js'
 import { toIsoDate } from './MonthCalendar.jsx'
 
@@ -12,13 +14,24 @@ function greeting(hour) {
 export default function DashboardWelcome() {
   const now = useMemo(() => new Date(), [])
   const todayIso = toIsoDate(now) // local date, not UTC
-  const todayShoots = useMemo(
+  // Stays current when a booking changes (e.g. accepted in the window below).
+  const todayShoots = useDemoData(
     () =>
       bookingsService.getAll().filter(
         (b) => b.date === todayIso && (b.status === 'confirmed' || b.status === 'completed'),
       ).length,
-    [todayIso],
   )
+  // The studio name from Settings, kept in sync when it's edited.
+  const [name, setName] = useState(() => studioProfile.getProfile().name)
+  useEffect(() => {
+    const refresh = () => setName(studioProfile.getProfile().name)
+    window.addEventListener(studioProfile.CHANGED_EVENT_NAME, refresh)
+    window.addEventListener('storage', refresh)
+    return () => {
+      window.removeEventListener(studioProfile.CHANGED_EVENT_NAME, refresh)
+      window.removeEventListener('storage', refresh)
+    }
+  }, [])
 
   const dateStr = now.toLocaleDateString('en-GB', {
     weekday: 'long',
@@ -27,8 +40,6 @@ export default function DashboardWelcome() {
     year: 'numeric',
   })
   const g = greeting(now.getHours())
-  // "Perry" from the studio name; swap for real user first name later.
-  const name = 'Perry'
 
   return (
     <section className="dashboard-welcome" aria-label="Welcome banner">

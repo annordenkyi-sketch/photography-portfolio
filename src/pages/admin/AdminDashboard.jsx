@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import * as bookingsService from '../../services/bookingsService.js'
 import * as paymentsService from '../../services/paymentsService.js'
@@ -5,6 +6,10 @@ import { useDemoData } from '../../services/demoStorage.js'
 import { PaymentStatusBadge } from '../../components/admin/StatusBadge.jsx'
 import DashboardWelcome from '../../components/admin/DashboardWelcome.jsx'
 import StatCard from '../../components/admin/StatCard.jsx'
+import DemoTourCard from '../../components/admin/DemoTourCard.jsx'
+import BookingDetailModal from '../../components/admin/BookingDetailModal.jsx'
+import PaymentDetailDrawer from '../../components/admin/PaymentDetailDrawer.jsx'
+import useToast from '../../components/admin/useToast.jsx'
 import { formatCedis, METHOD_LABEL, startOfDay, fromIsoDate } from '../../utils/adminFormat.js'
 
 function sameYmd(a, b) {
@@ -16,6 +21,10 @@ function sameYmd(a, b) {
 }
 
 export default function AdminDashboard() {
+  // Shoots and payments open in place (the booking window / payment panel).
+  const [bookingId, setBookingId] = useState(null)
+  const [paymentId, setPaymentId] = useState(null)
+  const [toast, showToast] = useToast()
   // Re-read whenever bookings or payments change.
   const stats = useDemoData(() => {
     const bookings = bookingsService.getAll()
@@ -77,8 +86,11 @@ export default function AdminDashboard() {
         <StatCard label="Outstanding balances" value={formatCedis(stats.outstanding)} tone="muted" />
       </section>
 
+      <DemoTourCard />
+
       <section className="dash-actions" aria-label="Quick actions">
         <Link to="/admin/bookings?status=pending" className="btn btn-primary">Review pending bookings</Link>
+        <Link to="/admin/bookings?status=confirmed" className="btn btn-secondary">Record a payment</Link>
         <Link to="/admin/portfolio" className="btn btn-secondary">Upload photos</Link>
       </section>
 
@@ -91,11 +103,13 @@ export default function AdminDashboard() {
             title="Today"
             emptyLabel="No shoots today."
             shoots={stats.todayShoots}
+            onOpen={setBookingId}
           />
           <ShootsColumn
             title="This week"
             emptyLabel="No more shoots this week."
             shoots={stats.thisWeekShoots}
+            onOpen={setBookingId}
           />
         </div>
       </section>
@@ -112,7 +126,8 @@ export default function AdminDashboard() {
             {stats.recentPayments.map((p) => {
               const booking = stats.bookingById[p.bookingId]
               return (
-                <li key={p.id} className="dash-payment-row">
+                <li key={p.id}>
+                  <button type="button" className="dash-payment-row" onClick={() => setPaymentId(p.id)}>
                   <div className="dash-payment-main">
                     <strong>{booking?.clientName || 'Unknown client'}</strong>
                     <span className="dash-payment-meta">
@@ -124,17 +139,26 @@ export default function AdminDashboard() {
                     <strong>{formatCedis(p.amount)}</strong>
                     <PaymentStatusBadge status={p.status} />
                   </div>
+                  </button>
                 </li>
               )
             })}
           </ul>
         )}
       </section>
+
+      {bookingId && (
+        <BookingDetailModal id={bookingId} onClose={() => setBookingId(null)} onChanged={showToast} />
+      )}
+      {paymentId && (
+        <PaymentDetailDrawer paymentId={paymentId} onClose={() => setPaymentId(null)} />
+      )}
+      {toast}
     </div>
   )
 }
 
-function ShootsColumn({ title, shoots, emptyLabel }) {
+function ShootsColumn({ title, shoots, emptyLabel, onOpen }) {
   return (
     <div className="shoots-column">
       <h3>{title}</h3>
@@ -143,7 +167,13 @@ function ShootsColumn({ title, shoots, emptyLabel }) {
       ) : (
         <ul className="shoots-list">
           {shoots.map((b) => (
-            <li key={b.id} className="shoot-card">
+            <li key={b.id}>
+              <button
+                type="button"
+                className="shoot-card"
+                onClick={() => onOpen(b.id)}
+                aria-label={`${b.clientName}, ${b.package}, ${fromIsoDate(b.date).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} at ${b.time}. Open booking`}
+              >
               <div className="shoot-row">
                 <strong>{b.clientName}</strong>
                 <span className="shoot-time">
@@ -156,6 +186,7 @@ function ShootsColumn({ title, shoots, emptyLabel }) {
                 <span>{b.package}</span>
                 <span className="shoot-location">{b.location}</span>
               </div>
+              </button>
             </li>
           ))}
         </ul>

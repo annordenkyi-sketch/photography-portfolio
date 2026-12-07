@@ -15,17 +15,21 @@ function formatDateTime(iso) {
   return `${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })} · ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
 }
 
-export default function PaymentReceiptModal({ payment, booking, onClose }) {
+// `container`: where the receipt is placed. By default the page body; the
+// booking window passes its own <dialog>, because a modal dialog makes the
+// rest of the page unclickable.
+export default function PaymentReceiptModal({ payment, booking, onClose, container = null }) {
   const ref = useRef(null)
   const sheetRef = useRef(null)
   // Focus goes into the receipt and returns to "View receipt" on close.
   useDialogFocus(sheetRef)
   const paidForBooking = booking ? paymentsService.getBookingPaid(booking.id) : 0
-  const balance = booking ? Math.max(0, booking.totalAmount - paidForBooking) : 0
+  const balance = paymentsService.getBookingBalance(booking)
   const profile = studioProfile.getProfile()
 
   useEffect(() => {
-    function onKey(e) { if (e.key === 'Escape') onClose() }
+    // preventDefault: Escape closes only the receipt, not a dialog under it.
+    function onKey(e) { if (e.key === 'Escape') { e.preventDefault(); onClose() } }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [onClose])
@@ -39,7 +43,7 @@ export default function PaymentReceiptModal({ payment, booking, onClose }) {
   }
 
   return createPortal(
-    <div className="receipt-overlay" ref={ref} onClick={handleBackdrop} role="dialog" aria-modal="true" aria-labelledby="receipt-title">
+    <div className={`receipt-overlay${container ? ' receipt-overlay--nested' : ''}`} ref={ref} onClick={handleBackdrop} role="dialog" aria-modal="true" aria-labelledby="receipt-title">
       <div className="receipt-sheet" ref={sheetRef} tabIndex={-1}>
         <div className="receipt-print-area">
           <header className="receipt-head">
@@ -134,6 +138,6 @@ export default function PaymentReceiptModal({ payment, booking, onClose }) {
         </div>
       </div>
     </div>,
-    document.body,
+    container || document.body,
   )
 }

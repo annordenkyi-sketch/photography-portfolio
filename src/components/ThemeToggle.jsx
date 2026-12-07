@@ -3,15 +3,16 @@ import { toggleTheme, useTheme } from '../theme/theme.js'
 // Sun / moon button that switches between light and dark. Shows a moon in
 // light mode (switch to dark) and a sun in dark mode (switch to light); the
 // two icons cross-fade with a small scale. Used in the public header and the
-// admin top bar; `className` adds the place-specific look.
-export default function ThemeToggle({ className = '' }) {
+// admin top bar; `className` adds the place-specific look. `onToggle` (optional)
+// runs after each switch (the admin uses it for its demo checklist).
+export default function ThemeToggle({ className = '', onToggle }) {
   const theme = useTheme()
   const label = theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'
   return (
     <button
       type="button"
       className={`theme-toggle ${className}`.trim()}
-      onClick={toggleTheme}
+      onClick={() => { toggleTheme(); onToggle?.() }}
       aria-label={label}
       title={label}
     >

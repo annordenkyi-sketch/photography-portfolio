@@ -9,6 +9,7 @@ import NotificationToastHost from './NotificationToastHost.jsx'
 import { toIsoDate } from './MonthCalendar.jsx'
 import { useDemoData, STORAGE_ERROR_EVENT } from '../../services/demoStorage.js'
 import ThemeToggle from '../ThemeToggle.jsx'
+import * as demoTour from '../../services/demoTour.js'
 
 /* --- Grouped navigation ------------------------------------------------- */
 const NAV_SECTIONS = [
@@ -220,7 +221,7 @@ export default function AdminLayout() {
             />
           </form>
 
-          <ThemeToggle className="admin-topbar-icon-btn admin-theme-toggle" />
+          <ThemeToggle className="admin-topbar-icon-btn admin-theme-toggle" onToggle={() => demoTour.markDone('theme')} />
 
           <div className="admin-bell-wrap">
             <button
