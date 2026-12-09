@@ -54,7 +54,8 @@ export function update(id, patch) {
 
 export function add(booking) {
   const list = load()
-  const id = booking.id || `bk_${Date.now().toString(36)}`
+  // Random suffix: two bookings saved in the same millisecond can't share an id.
+  const id = booking.id || `bk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`
   const created = { ...booking, id, createdAt: booking.createdAt || new Date().toISOString() }
   const next = [created, ...list]
   save(next)

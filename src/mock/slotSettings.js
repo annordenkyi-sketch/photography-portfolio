@@ -10,6 +10,9 @@ const slotSettings = {
     { id: 'slot_3', label: '13:00 – 15:00', start: '13:00', end: '15:00' },
     { id: 'slot_4', label: '15:00 – 17:00', start: '15:00', end: '17:00' },
   ],
+  // Public booking rules (the admin's own pickers ignore the notice).
+  minNoticeHours: 24, // website bookings must start at least this far ahead
+  bookingWindowDays: 365, // how far ahead visitors can book
   packageSlots: {
     'Portrait session': 1,
     'Event coverage': 2,

@@ -5,8 +5,8 @@ import * as bookingsService from '../services/bookingsService.js'
 import * as notificationsService from '../services/notificationsService.js'
 import { submitNetlifyForm, readableDate } from '../services/netlifyForms.js'
 import { useStudioProfile } from '../hooks/useStudioProfile.js'
+import { useDemoVersion } from '../services/demoStorage.js'
 import { formatCedis, depositFor, DEPOSIT_PERCENT } from '../data/packages.js'
-import StepIndicator from './booking/StepIndicator.jsx'
 import DepositReview from './booking/DepositReview.jsx'
 import MockCheckout from './booking/MockCheckout.jsx'
 import BookingSuccess from './booking/BookingSuccess.jsx'
@@ -98,6 +98,21 @@ const SUBTITLES = {
   success: (paid) => (paid ? 'Thank you — here’s your receipt.' : 'Your slot is held while I review your request.'),
 }
 
+// What a visitor sees on a time they can't pick.
+const SLOT_NOTE = { pending: 'Pending', booked: 'Booked', blocked: 'Unavailable', passed: 'Passed', soon: 'Too soon' }
+
+// Times grouped by when they start.
+const TIME_GROUPS = [
+  { id: 'morning', label: 'Morning', test: (h) => h < 12 },
+  { id: 'afternoon', label: 'Afternoon', test: (h) => h >= 12 && h < 17 },
+  { id: 'evening', label: 'Evening', test: (h) => h >= 17 },
+]
+const startHour = (run) => Number(String(run.startSlot.start).split(':')[0])
+
+function shortDate(iso) {
+  return new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+}
+
 function longDate(iso) {
   return new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 }
@@ -127,47 +142,82 @@ export default function BookingModal({ pkg, onClose, origin = null, photo = null
   const slotsNeeded = slotsService.getPackageSlotCount(pkg.name)
   const deposit = depositFor(pkg.amount)
   // Once saved, the visitor's own booking mustn't block their own slot.
-  const own = bookingId ? { ignoreBookingId: bookingId } : undefined
+  // Public bookings follow the studio's notice rule (e.g. 24 hours ahead) and
+  // booking window (e.g. 12 months); the admin's own pickers don't.
+  const rules = slotsService.getBookingRules()
+  const own = { ignoreBookingId: bookingId || null, minNoticeHours: rules.minNoticeHours }
+  const lastIso = slotsService.getLastBookableDate()
+  const lastDay = new Date(`${lastIso}T00:00:00`)
+  const lastMonthIndex = lastDay.getFullYear() * 12 + lastDay.getMonth()
+  // Re-read slots whenever demo data changes (this tab or another one, e.g.
+  // the admin books or blocks a time while the pop-up is open).
+  const dataVersion = useDemoVersion()
 
   // A package that needs every slot of the day is a full-day shoot: there is
   // only one possible time, so the time step is skipped.
   const dailySlots = slotsService.getSettings().slots?.length || 4
   const isFullDay = slotsNeeded >= dailySlots
 
-  // Day labels in client language ("2 free", "Free", "Full", "Off") — not
-  // the admin's slot counts — plus a spoken label for screen readers.
+  // Each day gets a dot — open (green), few left (amber, half or fewer of its
+  // times free), full (grey) — plus a spoken label for screen readers.
   const dateMeta = useMemo(() => {
-    const todayIso = today.toISOString().split('T')[0]
+    const todayIso = slotsService.localIso() // local date, not UTC
     const spoken = (iso) => new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
     return (iso) => {
       if (iso < todayIso) return { status: 'default', disabled: true, ariaLabel: `${spoken(iso)}, past date` }
+      if (iso > lastIso) return { status: 'default', disabled: true, ariaLabel: `${spoken(iso)}, not open for booking yet` }
       const avail = slotsService.getDayAvailability(iso, own)
       if (avail.kind === 'offday' || avail.kind === 'blocked') {
-        return { status: avail.kind, label: 'Off', disabled: true, ariaLabel: `${spoken(iso)}, not available` }
+        return { status: avail.kind, disabled: true, ariaLabel: `${spoken(iso)}, not available` }
       }
-      const free = slotsService.getAvailableRuns(iso, slotsNeeded, own).length
-      if (!free) return { status: 'full', label: 'Full', disabled: true, ariaLabel: `${spoken(iso)}, fully booked` }
-      if (isFullDay) return { status: avail.kind, label: 'Free', ariaLabel: `${spoken(iso)}, available` }
+      const all = slotsService.getDaySlots(iso, slotsNeeded, own)
+      const free = all.filter((r) => r.status === 'available').length
+      // Full days stay selectable so the visitor can see why (every time is shown, greyed).
+      if (!free) return { status: 'full', dot: 'full', ariaLabel: `${spoken(iso)}, fully booked` }
+      if (isFullDay) return { status: avail.kind, dot: 'open', ariaLabel: `${spoken(iso)}, available` }
       return {
         status: avail.kind,
-        label: `${free} free`,
+        dot: free <= all.length / 2 ? 'few' : 'open',
         ariaLabel: `${spoken(iso)}, ${free} time${free === 1 ? '' : 's'} free`,
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slotsNeeded, isFullDay, bookingId])
+  }, [slotsNeeded, isFullDay, bookingId, dataVersion, lastIso])
 
-  // Don't page back into months that are entirely in the past.
+  // Don't page back into past months, or beyond the booking window.
   function changeMonth(next) {
     const floor = today.getFullYear() * 12 + today.getMonth()
-    if (next.year * 12 + next.month >= floor) setMonthView(next)
+    const idx = next.year * 12 + next.month
+    if (idx >= floor && idx <= lastMonthIndex) setMonthView(next)
   }
 
-  const runs = useMemo(() => {
+  // Every time on the chosen date with its state (the same list the admin
+  // Calendar is built from); only "available" ones can be picked.
+  const daySlots = useMemo(() => {
     if (!date) return []
-    return slotsService.getAvailableRuns(date, slotsNeeded, own)
+    return slotsService.getDaySlots(date, slotsNeeded, own)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [date, slotsNeeded, bookingId])
+  }, [date, slotsNeeded, bookingId, dataVersion])
+  const runs = useMemo(() => daySlots.filter((r) => r.status === 'available'), [daySlots])
+  const nextFree = useMemo(() => (date && runs.length === 0 ? slotsService.getNextAvailableDate(date, slotsNeeded, own) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [date, runs.length, slotsNeeded, bookingId, dataVersion])
+
+  // A picked time that just became unavailable (booked in another tab) is dropped.
+  useEffect(() => {
+    if (slotRun && !runs.some((r) => r.slotIds.join() === slotRun.slotIds.join())) setSlotRun(null)
+  }, [runs, slotRun])
+
+  // After a date is picked, bring its times into view (they sit below the
+  // calendar and were easy to miss, especially on phones).
+  const slotsRef = useRef(null)
+  const revealSlots = useRef(false)
+  useEffect(() => {
+    if (!revealSlots.current || !date) return
+    revealSlots.current = false
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    slotsRef.current?.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' })
+  }, [date])
 
   // Keep onClose stable for the native dialog listeners
   const onCloseRef = useRef(onClose)
@@ -242,7 +292,10 @@ export default function BookingModal({ pkg, onClose, origin = null, photo = null
   }
 
   function pickDate(iso) {
+    revealSlots.current = true
     setDate(iso)
+    const d = new Date(`${iso}T00:00:00`)
+    setMonthView((m) => (m.month === d.getMonth() && m.year === d.getFullYear() ? m : { month: d.getMonth(), year: d.getFullYear() }))
     // Full-day shoots have one possible time: choose it automatically.
     setSlotRun(isFullDay ? slotsService.getAvailableRuns(iso, slotsNeeded, own)[0] || null : null)
     setFieldError('date', '')
@@ -367,7 +420,6 @@ export default function BookingModal({ pkg, onClose, origin = null, photo = null
           <div>
             <h2 id="bk2-title" className="bk2-title">{TITLES[step](payment)}</h2>
             <p className="bk2-sub">{SUBTITLES[step](payment)}</p>
-            <StepIndicator step={step} />
           </div>
           <button type="button" className="bk2-close" onClick={requestClose} aria-label="Close booking dialog">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
@@ -457,7 +509,7 @@ export default function BookingModal({ pkg, onClose, origin = null, photo = null
                 >
                   <p id="bk2-date-help" className="bk2-help">
                     {isFullDay ? 'Full-day shoot: pick a free date.' : 'Pick a free date, then a time.'}{' '}
-                    Greyed-out dates are taken or closed. Need an evening or a Sunday? Choose the
+                    Greyed-out dates are closed; full dates show their booked times. Need an evening or a Sunday? Choose the
                     nearest date and say so in your notes, and I&rsquo;ll tell you what&rsquo;s possible.
                   </p>
                   <MonthCalendar
@@ -466,16 +518,22 @@ export default function BookingModal({ pkg, onClose, origin = null, photo = null
                     onMonthChange={changeMonth}
                     datePicker
                     prevDisabled={monthView.year * 12 + monthView.month <= today.getFullYear() * 12 + today.getMonth()}
+                    nextDisabled={monthView.year * 12 + monthView.month >= lastMonthIndex}
                     selectedDate={date}
                     onSelectDate={pickDate}
                     dateMeta={dateMeta}
                     compact
                   />
+                  <p className="bk2-legend">
+                    <span><i className="month-calendar-dot month-calendar-dot--open" aria-hidden="true" />Open</span>
+                    <span><i className="month-calendar-dot month-calendar-dot--few" aria-hidden="true" />Few left</span>
+                    <span><i className="month-calendar-dot month-calendar-dot--full" aria-hidden="true" />Full</span>
+                  </p>
                   {errors.date && <p id="bk2-date-err" className="bk2-error" role="alert">{errors.date}</p>}
                 </div>
 
                 {date && isFullDay && runs.length > 0 && (
-                  <div className="bk2-slots">
+                  <div className="bk2-slots" ref={slotsRef}>
                     <p className="bk2-slots-label">Full day · {longDate(date)}</p>
                     <p className="bk2-help bk-slot" style={{ '--i': 0 }}>
                       We&rsquo;ll agree the exact timings together, from preparations to the end of the day.
@@ -484,28 +542,57 @@ export default function BookingModal({ pkg, onClose, origin = null, photo = null
                 )}
 
                 {date && !(isFullDay && runs.length > 0) && (
-                  <div className="bk2-slots">
-                    <p className="bk2-slots-label" id="bk2-slots-label">Available times · {longDate(date)}</p>
-                    {runs.length === 0 ? (
-                      <p className="bk2-help bk-slot" style={{ '--i': 0 }}>No times left on this date — try another.</p>
-                    ) : (
+                  <div className="bk2-slots" ref={slotsRef}>
+                    <p className="bk2-slots-label" id="bk2-slots-label">Times · {longDate(date)}</p>
+                    {runs.length === 0 && (
+                      <div className="bk2-full bk-slot" style={{ '--i': 0 }} role="status">
+                        <p><strong>Fully booked</strong> — no free times on this date.</p>
+                        {nextFree ? (
+                          <button type="button" className="bk2-next bk-press" onClick={() => pickDate(nextFree)}>
+                            Next available: {shortDate(nextFree)} <span aria-hidden="true">→</span>
+                          </button>
+                        ) : (
+                          <p className="bk2-help">No free dates in the next few months — send a request with your notes.</p>
+                        )}
+                      </div>
+                    )}
+                    {!isFullDay && daySlots.length > 0 && (
+                      // Every time is shown, grouped Morning / Afternoon / Evening; ones that
+                      // can't be picked are greyed with a label, so nothing looks missing.
                       // Re-keyed per date so the chips stagger in each time.
-                      <div className="bk2-chips" role="group" aria-labelledby="bk2-slots-label" key={date}>
-                        {runs.map((run, i) => {
-                          const picked = slotRun?.startSlot.id === run.startSlot.id
-                          return (
-                            <button
-                              key={run.startSlot.id}
-                              type="button"
-                              className={`bk2-chip bk-slot${picked ? ' is-picked' : ''}`}
-                              style={{ '--i': i }}
-                              aria-pressed={picked}
-                              onClick={() => pickSlot(run)}
-                            >
-                              {run.label}
-                            </button>
-                          )
-                        })}
+                      <div className="bk2-times" key={date}>
+                        {TIME_GROUPS.map((g) => ({ ...g, runs: daySlots.filter((r) => g.test(startHour(r))) }))
+                          .filter((g) => g.runs.length > 0)
+                          .map((g, gi, groups) => {
+                            const offset = groups.slice(0, gi).reduce((n, x) => n + x.runs.length, 0)
+                            return (
+                              <div className="bk2-time-group" key={g.id} role="group" aria-labelledby={`bk2-grp-${g.id}`}>
+                                <p className="bk2-group-label" id={`bk2-grp-${g.id}`}>{g.label}</p>
+                                <div className="bk2-chips">
+                                  {g.runs.map((run, i) => {
+                                    const picked = slotRun?.startSlot.id === run.startSlot.id
+                                    const open = run.status === 'available'
+                                    return (
+                                      <button
+                                        key={run.startSlot.id}
+                                        type="button"
+                                        className={`bk2-chip bk-slot${picked ? ' is-picked' : ''}${open ? '' : ' is-off'}`}
+                                        style={{ '--i': offset + i }}
+                                        data-status={run.status}
+                                        disabled={!open}
+                                        aria-pressed={open ? picked : undefined}
+                                        aria-label={open ? run.label : `${run.label}, ${SLOT_NOTE[run.status].toLowerCase()}`}
+                                        onClick={() => pickSlot(run)}
+                                      >
+                                        <span className="bk2-chip-time">{run.label}</span>
+                                        {!open && <span className="bk2-chip-note" aria-hidden="true">{SLOT_NOTE[run.status]}</span>}
+                                      </button>
+                                    )
+                                  })}
+                                </div>
+                              </div>
+                            )
+                          })}
                       </div>
                     )}
                     {errors.slot && <p className="bk2-error" role="alert">{errors.slot}</p>}
@@ -521,6 +608,9 @@ export default function BookingModal({ pkg, onClose, origin = null, photo = null
                 </div>
                 <TextField id="bk2-notes" label="Notes (optional)" as="textarea" {...fieldProps('notes')} hint="Who’s involved, the occasion, any style references." />
               </fieldset>
+              <p className="bk2-reassure bk2-reassure--inline">
+                Next you&rsquo;ll see the {DEPOSIT_PERCENT}% deposit — pay it online now or later. I confirm within 48 hours.
+              </p>
             </form>
 
             <footer className="bk2-foot bk-in" style={{ '--i': 4 }}>

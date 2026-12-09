@@ -73,16 +73,58 @@ export function isWorkingDay(date) {
   return settings.workingDays.includes(day)
 }
 
+// "YYYY-MM-DD" in local time (never toISOString, which shifts to UTC).
+export function localIso(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 // Is this date before today (local time)?
-export function isPastDate(date) {
-  const now = new Date()
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-  return date < today
+export function isPastDate(date, now = new Date()) {
+  return date < localIso(now)
+}
+
+const minutesOf = (hhmm) => {
+  const [h, m] = String(hhmm || '').split(':').map(Number)
+  return (h || 0) * 60 + (m || 0)
+}
+
+// Has this slot already started (past date, or today and its start time gone)?
+function hasStarted(date, slot, now) {
+  const today = localIso(now)
+  if (date !== today) return date < today
+  return now.getHours() * 60 + now.getMinutes() >= minutesOf(slot.start)
+}
+
+// The slots a booking holds. Older saved bookings may only have a start
+// time ("13:00") and no slotIds — work them out so they still hold their
+// slots (read-time migration; nothing is rewritten).
+function bookingSlotIds(b, settings) {
+  if (Array.isArray(b.slotIds)) return b.slotIds
+  const start = String(b.time || '').slice(0, 5)
+  const i = settings.slots.findIndex((s) => s.start === start)
+  if (i < 0) return []
+  const n = settings.packageSlots?.[b.package] || fallbackSlotCount(b.package) || 1
+  return settings.slots.slice(i, i + n).map((s) => s.id)
 }
 
 export function getPackageSlotCount(packageName) {
   const settings = loadSettings()
   return settings.packageSlots?.[packageName] || fallbackSlotCount(packageName)
+}
+
+// Public booking rules, with defaults for settings saved before they existed.
+export function getBookingRules() {
+  const s = loadSettings()
+  return {
+    minNoticeHours: Number.isFinite(s.minNoticeHours) ? s.minNoticeHours : defaultSettings.minNoticeHours,
+    bookingWindowDays: Number.isFinite(s.bookingWindowDays) ? s.bookingWindowDays : defaultSettings.bookingWindowDays,
+  }
+}
+
+// Last date visitors can book ("YYYY-MM-DD").
+export function getLastBookableDate(now = new Date()) {
+  const d = new Date(now); d.setDate(d.getDate() + getBookingRules().bookingWindowDays)
+  return localIso(d)
 }
 
 /* --- Mutations: blocking ---------------------------------------------- */
@@ -140,7 +182,7 @@ export function getDaySlotStatuses(date, { ignoreBookingId = null } = {}) {
       return { slot, status: 'blocked', bookings: [] }
     }
     const slotBookings = bookings.filter(
-      (b) => b.id !== ignoreBookingId && b.date === date && Array.isArray(b.slotIds) && b.slotIds.includes(slot.id),
+      (b) => b.id !== ignoreBookingId && b.date === date && bookingSlotIds(b, settings).includes(slot.id),
     )
     const confirmed = slotBookings.find(holdsFirmly)
     const pending = slotBookings.find((b) => b.status === 'pending')
@@ -166,32 +208,76 @@ export function getDayAvailability(date, options) {
   return { kind: 'partial', total, available }
 }
 
+// Worst state wins when a booking needs several slots in a row.
+// 'soon' = starts within the minimum notice (public bookings only).
+const RUN_ORDER = ['passed', 'blocked', 'booked', 'pending', 'soon', 'available']
+
+// Does this slot start within `hours` from now?
+function tooSoon(date, slot, now, hours) {
+  if (!hours) return false
+  const start = new Date(`${date}T${slot.start}:00`)
+  return start.getTime() - now.getTime() < hours * 3600 * 1000
+}
+
 /**
- * Returns the list of starting slots on a date that have `slotsNeeded`
- * consecutive available slots. Used by the public booking picker and the
- * admin add/reschedule pickers. Past dates have none.
+ * THE shared list of bookable times for a date: every possible start for a
+ * package needing `slotsNeeded` slots in a row, each with its state —
+ * available | pending | booked | blocked | passed (already started today).
+ * Nothing is left out, so the public pop-up can show every time and grey
+ * out the ones that can't be picked. Built on getDaySlotStatuses (what the
+ * admin Calendar shows), so both always agree. Off days return [].
+ * options: { ignoreBookingId, now, minNoticeHours } — pass minNoticeHours for
+ * public bookings; times starting sooner get the state 'soon'.
  */
-export function getAvailableRuns(date, slotsNeeded = 1, options) {
-  if (isPastDate(date) || !isWorkingDay(date) || isDayBlocked(date)) return []
-  const statuses = getDaySlotStatuses(date, options)
+export function getDaySlots(date, slotsNeeded = 1, { ignoreBookingId = null, now = new Date(), minNoticeHours = 0 } = {}) {
+  if (!isWorkingDay(date)) return []
+  const statuses = getDaySlotStatuses(date, { ignoreBookingId })
   const runs = []
   for (let i = 0; i <= statuses.length - slotsNeeded; i++) {
     const chunk = statuses.slice(i, i + slotsNeeded)
-    if (chunk.every((s) => s.status === 'available')) {
-      runs.push({
-        startSlot: chunk[0].slot,
-        slotIds: chunk.map((s) => s.slot.id),
-        label: slotsNeeded === 1
-          ? chunk[0].slot.label
-          : `${chunk[0].slot.start} – ${chunk[chunk.length - 1].slot.end}`,
-      })
-    }
+    const states = chunk.map((s) => s.status)
+    if (hasStarted(date, chunk[0].slot, now)) states.push('passed')
+    else if (tooSoon(date, chunk[0].slot, now, minNoticeHours)) states.push('soon')
+    const status = RUN_ORDER.find((s) => states.includes(s))
+    runs.push({
+      startSlot: chunk[0].slot,
+      slotIds: chunk.map((s) => s.slot.id),
+      label: slotsNeeded === 1
+        ? chunk[0].slot.label
+        : `${chunk[0].slot.start} – ${chunk[chunk.length - 1].slot.end}`,
+      status,
+    })
   }
   return runs
 }
 
-export function isDateBookable(date, slotsNeeded = 1) {
-  return getAvailableRuns(date, slotsNeeded).length > 0
+/**
+ * Only the times that can be booked right now (see getDaySlots). Used by
+ * the public booking picker and the admin add/reschedule pickers. Past
+ * dates and times that have already started have none.
+ */
+export function getAvailableRuns(date, slotsNeeded = 1, options = {}) {
+  if (isPastDate(date, options.now) || isDayBlocked(date)) return []
+  return getDaySlots(date, slotsNeeded, options)
+    .filter((r) => r.status === 'available')
+    .map(({ startSlot, slotIds, label }) => ({ startSlot, slotIds, label }))
+}
+
+export function isDateBookable(date, slotsNeeded = 1, options) {
+  return getAvailableRuns(date, slotsNeeded, options).length > 0
+}
+
+/** First date after `fromDate` (and not before today) with a free time, or null. */
+export function getNextAvailableDate(fromDate, slotsNeeded = 1, options = {}, maxDays = getBookingRules().bookingWindowDays) {
+  const today = localIso(options.now)
+  const start = new Date(`${fromDate > today ? fromDate : today}T00:00:00`)
+  for (let i = fromDate >= today ? 1 : 0; i <= maxDays; i++) {
+    const d = new Date(start); d.setDate(start.getDate() + i)
+    const iso = localIso(d)
+    if (iso > getLastBookableDate(options.now)) return null
+    if (isDateBookable(iso, slotsNeeded, options)) return iso
+  }
+  return null
 }
 
 /**
@@ -199,11 +285,13 @@ export function isDateBookable(date, slotsNeeded = 1) {
  * (used before accepting a request).
  */
 export function findClashes(booking) {
+  const settings = loadSettings()
+  const mine = bookingSlotIds(booking, settings)
   return bookingsService.getAll().filter((b) => (
     b.id !== booking.id
     && holdsFirmly(b)
     && b.date === booking.date
-    && (b.slotIds || []).some((s) => (booking.slotIds || []).includes(s))
+    && bookingSlotIds(b, settings).some((s) => mine.includes(s))
   ))
 }
 

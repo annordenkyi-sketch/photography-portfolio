@@ -7217,6 +7217,59 @@ button.dash-payment-row { background: transparent; border: 0; border-bottom: 1px
 .bk2-chip:hover { border-color: var(--xoon-amber-text); }
 .bk2-chip.is-picked { background: var(--xoon-amber); border-color: var(--xoon-amber); color: var(--xoon-amber-ink); font-weight: 700; }
 .bk2-chip:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+/* Times that can't be picked stay visible: greyed, with a small label. */
+.bk2-chip { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.05rem; line-height: 1.2; }
+.bk2-chip.is-off {
+  cursor: not-allowed;
+  border-style: dashed;
+  border-color: var(--xoon-rule);
+  background: color-mix(in srgb, var(--color-text) 4%, transparent);
+  color: var(--xoon-ink-muted);
+}
+.bk2-chip.is-off:hover { border-color: var(--xoon-rule); }
+.bk2-chip.is-off:active { transform: none; }
+.bk2-chip.is-off .bk2-chip-time { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--color-text) 30%, transparent); }
+.bk2-chip-note { font-size: 0.66rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+.bk2-chip[data-status='pending'] .bk2-chip-note { color: var(--xoon-amber-text); }
+/* Keep the time list clear of the sticky header/footer when scrolled to. */
+.bk2-slots { scroll-margin: 1rem 0; }
+.bk2-full {
+  display: grid;
+  gap: 0.6rem;
+  justify-items: start;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--xoon-rule);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--color-text) 3%, transparent);
+}
+.bk2-full p { margin: 0; font-size: 0.9rem; }
+.bk2-next {
+  min-height: 44px;
+  padding: 0.55rem 1.1rem;
+  border: 1px solid var(--xoon-amber-text);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--xoon-amber-text);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.bk2-next:hover { background: color-mix(in srgb, var(--xoon-amber) 12%, transparent); }
+.bk2-next:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.bk2-reassure--inline { display: none; }
+
+/* Layout A: availability dots on the calendar + times grouped by part of day */
+.month-calendar-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.month-calendar-dot--open { background: var(--color-success); }
+.month-calendar-dot--few { background: var(--color-warning); }
+.month-calendar-dot--full { background: color-mix(in srgb, var(--color-text) 28%, transparent); }
+.bk2 .month-calendar-cell { align-items: center; justify-content: center; gap: 0.3rem; }
+.bk2-legend { display: flex; flex-wrap: wrap; gap: 0.35rem 1.1rem; margin: 0.6rem 0 0; color: var(--xoon-ink-muted); font-size: 0.78rem; }
+.bk2-legend span { display: inline-flex; align-items: center; gap: 0.4rem; }
+.bk2-times { display: grid; gap: 0.8rem; }
+.bk2-time-group { display: grid; gap: 0.45rem; }
+.bk2-group-label { margin: 0; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--xoon-ink-muted); }
 
 /* Sticky footer: total, deposit, confirm */
 .bk2-foot {
@@ -7279,30 +7332,6 @@ button.dash-payment-row { background: transparent; border: 0; border-bottom: 1px
 .bk2-recap dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
 
 /* --- Booking pop-up: deposit checkout steps (bkx-) -------------------- */
-.bkx-steps {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem 1rem;
-  margin: 0.85rem 0 0;
-  padding: 0;
-  list-style: none;
-  font-size: 0.78rem;
-  color: var(--xoon-ink-muted);
-}
-.bkx-step-dot { display: inline-flex; align-items: center; gap: 0.4rem; }
-.bkx-step-num {
-  display: inline-grid;
-  place-items: center;
-  width: 1.45rem;
-  height: 1.45rem;
-  border: 1px solid var(--xoon-rule);
-  border-radius: 50%;
-  font-size: 0.72rem;
-  font-weight: 700;
-}
-.bkx-step-dot.is-current { color: var(--xoon-ink); font-weight: 700; }
-.bkx-step-dot.is-current .bkx-step-num { border-color: var(--xoon-amber); background: var(--xoon-amber); color: var(--xoon-amber-ink); }
-.bkx-step-dot.is-done .bkx-step-num { border-color: var(--xoon-amber-text); color: var(--xoon-amber-text); }
 
 /* Each step slides and fades in (transform + opacity only). */
 @keyframes bkx-step-in { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
@@ -7495,6 +7524,18 @@ button.dash-payment-row { background: transparent; border: 0; border-bottom: 1px
     z-index: 2;
     padding: 0.85rem 1.1rem calc(0.85rem + env(safe-area-inset-bottom, 0px));
   }
+  /* Slim sticky footer on phones: the reassurance line moves into the form
+     so the footer doesn't cover the time list. */
+  .bk2-foot .bk2-reassure { display: none; }
+  .bk2-foot { flex-wrap: nowrap; }
+  .bk2-foot .bk2-totals dt { letter-spacing: 0.08em; }
+  .bk2-reassure--inline { display: block; margin-top: 0.25rem; }
+  .bk2-slots { scroll-margin: 5.5rem 0 7rem; }
+  /* Shorter calendar cells and a two-column time grid, so the calendar and
+     the day's times fit on one screen. */
+  .bk2 .month-calendar--compact .month-calendar-cell { min-height: 36px; padding: 0.2rem; flex-direction: column; gap: 0.2rem; }
+  .bk2-chips { display: grid; grid-template-columns: 1fr 1fr; }
+  .bk2-chip { padding-left: 0.5rem; padding-right: 0.5rem; }
   .bk2-totals { gap: 1rem; }
   .bk2-totals dd { font-size: 1rem; }
   .bk2-confirm { flex: 1 1 auto; padding: 0.85rem 1.2rem; }

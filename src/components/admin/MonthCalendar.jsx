@@ -45,6 +45,7 @@ export default function MonthCalendar({
   compact = false,
   datePicker = false,
   prevDisabled = false,
+  nextDisabled = false,
 }) {
   const [internalMonth, setInternalMonth] = useState({ month, year })
   const current = onMonthChange ? { month, year } : internalMonth
@@ -131,7 +132,7 @@ export default function MonthCalendar({
       <header className="month-calendar-header">
         <button type="button" className="month-calendar-nav" onClick={() => changeMonth(-1)} aria-label="Previous month" disabled={prevDisabled}>‹</button>
         <h3>{monthLabel}</h3>
-        <button type="button" className="month-calendar-nav" onClick={() => changeMonth(1)} aria-label="Next month">›</button>
+        <button type="button" className="month-calendar-nav" onClick={() => changeMonth(1)} aria-label="Next month" disabled={nextDisabled}>›</button>
       </header>
       <div
         ref={gridRef}
@@ -184,6 +185,8 @@ export default function MonthCalendar({
             >
               <span className="month-calendar-date">{date.getDate()}</span>
               {meta.label && <span className="month-calendar-label">{meta.label}</span>}
+              {/* Optional availability dot (public booking pop-up): open | few | full */}
+              {meta.dot && <span className={`month-calendar-dot month-calendar-dot--${meta.dot}`} aria-hidden="true" />}
             </button>
           )
         })}
