@@ -2359,15 +2359,106 @@ button.dash-payment-row { background: transparent; border: 0; border-bottom: 1px
   .rp-label { padding-top: 0.6rem; }
   .rp-amount { max-width: none; }
 }
+/* Slim "✓ GH₵ 1,500 Cash recorded" line at the top of the Payments tab */
 .booking-saved-note {
-  margin: 0 0 var(--space-4);
-  padding: 0.6rem 0.85rem;
-  border: 1px solid var(--color-success-line);
-  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0 0 0.9rem;
+  padding: 0.4rem 0.7rem;
+  border-radius: 8px;
   background: var(--color-success-soft);
   color: var(--color-success-text);
-  font-size: 0.88rem;
-  font-weight: 500;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+/* Booking window: Details | Payments tabs (bd-) */
+.bd-tabs { display: flex; gap: 1.5rem; margin: 0 0 1.1rem; border-bottom: 1px solid var(--admin-border); }
+.bd-tab {
+  min-height: 44px;
+  padding: 0.6rem 0.1rem;
+  border: 0;
+  background: none;
+  color: var(--admin-text-muted);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: inset 0 -2px 0 transparent;
+  transition: color 0.15s ease, box-shadow 0.15s ease;
+}
+.bd-tab.is-on { color: var(--admin-text); box-shadow: inset 0 -2px 0 var(--admin-accent); }
+.bd-tab:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; border-radius: 4px; }
+@media (hover: hover) and (pointer: fine) { .bd-tab:hover { color: var(--admin-text); } }
+.bd-panel[hidden] { display: none; }
+
+/* Details: one label–value list with the same spacing throughout */
+.bd-list { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 0.55rem 1rem; margin: 0; }
+.bd-list dt { color: var(--admin-text-muted); font-size: 0.85rem; }
+.bd-list dd { margin: 0; color: var(--admin-text); font-size: 0.9rem; overflow-wrap: anywhere; }
+.bd-list dd a { color: var(--admin-accent-hover, var(--admin-accent)); text-decoration: none; }
+@media (hover: hover) and (pointer: fine) { .bd-list dd a:hover { text-decoration: underline; } }
+.bd-list dt.bd-group {
+  grid-column: 1 / -1;
+  margin-top: 0.85rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--admin-border);
+  color: var(--admin-text-subtle);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.bd-list dt.bd-group:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.bd-list dd.bd-group { display: none; }
+.bd-list .bd-wide { grid-column: 1 / -1; line-height: 1.55; }
+.bd-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.bd-phone { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.6rem; }
+.bd-list .booking-whatsapp {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.6rem;
+  border: 1px solid var(--color-success-line);
+  border-radius: 999px;
+  background: var(--color-success-soft);
+  color: var(--color-success-text) !important;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+@media (pointer: coarse) { .bd-list .booking-whatsapp { padding: 0.45rem 0.8rem; } }
+
+/* Payments: totals, then an aligned table (no badge per row) */
+.bd-panel .payment-totals { padding: 0.85rem 1rem; border: 1px solid var(--admin-border); border-radius: 10px; background: var(--admin-surface-soft); }
+.payment-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+.payment-table th {
+  padding: 0 0 0.45rem;
+  border-bottom: 1px solid var(--admin-border);
+  color: var(--admin-text-subtle);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-align: left;
+  text-transform: uppercase;
+}
+.payment-table td { padding: 0.6rem 0; border-bottom: 1px solid var(--admin-border); color: var(--admin-text); vertical-align: middle; }
+.payment-table .pt-amount { text-align: right; font-weight: 600; white-space: nowrap; }
+.payment-table .pt-receipt { width: 1%; padding-left: 1rem; text-align: right; white-space: nowrap; }
+.payment-table .pt-date { white-space: nowrap; padding-right: 1rem; }
+.payment-table .pt-type { color: var(--admin-text-muted); }
+.payment-table tr.is-off td { color: var(--admin-text-subtle); }
+.payment-table tr.is-off .pt-amount { text-decoration: line-through; font-weight: 500; }
+@media (max-width: 560px) {
+  .bd-tab { flex: 1 1 0; text-align: center; }
+  .bd-tabs { gap: 0; }
+  .payment-table thead { display: none; }
+  .payment-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.2rem 0.75rem; padding: 0.6rem 0; border-bottom: 1px solid var(--admin-border); }
+  .payment-table td { padding: 0; border: 0; }
+  .payment-table .pt-method { grid-row: 2; }
+  .payment-table .pt-receipt { grid-row: 2; padding-left: 0; }
+  /* Keep "GH₵ 3,000" on one line in the three narrow total columns */
+  .bd-panel .payment-totals { gap: 0.5rem; padding: 0.75rem 0.8rem; }
+  .bd-panel .payment-totals strong { font-size: 0.98rem; white-space: nowrap; }
 }
 
 /* Action sub-forms inside modal */
@@ -6439,7 +6530,10 @@ button.dash-payment-row { background: transparent; border: 0; border-bottom: 1px
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 78svh;
+  /* The whole photo shows below the menu band (--pf-band, set by the page):
+     about 78% of the screen tall, or less if the photo needs less. */
+  --pf-band: 100px;
+  height: min(78svh, calc(var(--pf-band) + 66.67vw));
   min-height: 420px;
   max-height: 820px;
   overflow: hidden;
@@ -6452,8 +6546,24 @@ button.dash-payment-row { background: transparent; border: 0; border-bottom: 1px
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: center 35%;
+  /* The whole photo, never cropped, in the area below the menu band. */
+  top: var(--pf-band);
+  height: calc(100% - var(--pf-band));
+  object-fit: contain;
+  object-position: center;
+}
+/* Blurred copy of the same photo filling the space around it. */
+.pf-hero-fill {
+  position: absolute;
+  inset: -40px;
+  background-position: center;
+  background-size: cover;
+  filter: blur(30px) brightness(0.8);
+  transform: scale(1.1);
+}
+@media (max-width: 760px) {
+  /* Phones: the hero is exactly the photo's height (3:2), full width. */
+  .pf-hero { height: calc(var(--pf-band) + 66.67vw); min-height: 0; }
 }
 .pf-hero-scrim {
   position: absolute;
@@ -6471,7 +6581,9 @@ button.dash-payment-row { background: transparent; border: 0; border-bottom: 1px
 }
 .pf-hero-title {
   margin: 0;
-  font-size: clamp(2.75rem, 11vw, 9rem);
+  /* Also limited by the screen height, so a short screen never pushes the
+     title under the header. */
+  font-size: clamp(2.75rem, min(11vw, 17svh), 9rem);
   font-weight: 800;
   line-height: 0.95;
   letter-spacing: 0.02em;
@@ -8883,6 +8995,22 @@ html:has(.xoon-shell) { -webkit-tap-highlight-color: transparent; }
   -webkit-user-drag: none;
 }
 .dc-frame.is-loaded img { opacity: 1; }
+/* Tiny blurred preview under the photo while it loads (no empty holes). */
+.dc-blur {
+  position: absolute;
+  inset: -8%;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  filter: blur(12px);
+  transform: scale(1.04);
+  pointer-events: none;
+}
+/* Once the photo has faded in, the preview is switched off (a blur filter
+   on every tile would cost frames while dragging). */
+.dc-frame.is-loaded .dc-blur { display: none; }
+.dc-frame img { position: relative; z-index: 1; }
+.dc-frame .dc-fallback { z-index: 2; }
 /* Photo failed: a quiet tile with its title instead of a hole */
 .dc-fallback {
   position: absolute;

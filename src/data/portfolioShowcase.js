@@ -61,8 +61,16 @@ export const SHOWCASE = {
     maxTilt: 5,           // degrees
     hoverParallax: 6,     // px the hovered photo shifts with the pointer (mouse only)
     layoutScaleMin: 0.56, // smallest size of the wall layout (phones)
-    poolSize: 36,         // most photos on the page at once (tiles are recycled)
-    marginPx: 160,        // tiles (and their images) are prepared this far outside the view
+    density: 0.62,        // tile size factor: smaller = more, smaller photos on screen (1 = original large tiles)
+    densityPhone: 0.7,    // phones: a little larger than desktop (keeps dragging smooth; ~10–14 photos on screen)
+    depthScalePhone: 0,   // phones: no edge shrink (it restyles every tile each frame)
+    poolSizeDesktop: 80,  // most tiles in the page at once on wider screens (recycled as you drag)
+    poolSizePhone: 40,    // … and on phones (screens up to phoneMaxWidth)
+    phoneMaxWidth: 760,
+    marginPx: 160,        // tiles are always prepared at least this far outside the view…
+    marginScreens: 0.25,  // …and up to a quarter screen beyond each edge (nearest first, within the pool)
+    blurPx: 24,           // width of the tiny blurred preview shown while a photo loads
+    idleLoadMs: 120,      // off-screen photos start loading this long after the visible ones
     entranceStepMs: 45,   // first appearance: tiles come in this far apart
     fadeInMs: 400,        // each photo fades in over its placeholder when loaded
   },

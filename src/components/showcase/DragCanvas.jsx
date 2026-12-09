@@ -10,7 +10,8 @@ import { SHOWCASE } from '../../data/portfolioShowcase.js'
 //   always shows the same photo: the wrap is seamless in every direction,
 //   and a category with only a few photos is repeated in a shuffled order
 //   in different sizes.
-// - Only a fixed pool of tiles exists in the page (SHOWCASE.drag.poolSize).
+// - Only a fixed pool of tiles exists in the page (SHOWCASE.drag
+//   poolSizeDesktop / poolSizePhone, picked from the screen size).
 //   Each frame the loop finds the slots inside the view (plus a margin) and
 //   hands them pool tiles, recycling the ones that left. No React renders
 //   while dragging.
@@ -19,8 +20,12 @@ import { SHOWCASE } from '../../data/portfolioShowcase.js'
 //   GPU layer, so its depth scale (smaller towards the edges) is cheap.
 // - Images: a tile gets its photo (responsive WebP srcset, async decode)
 //   when the loop brings it near the view, not via native lazy-loading.
-//   A colour placeholder shows until it loads, then the photo fades in; if
-//   it fails, a fallback tile shows its title and a console warning.
+//   Tiles on screen load first (high priority); tiles in the margin load a
+//   moment later at low priority. A tiny blurred preview shows until the
+//   photo fades in; if it fails, a fallback tile shows its title.
+// - Which photo sits where comes from a lattice over the whole wall, so the
+//   same photo is never next to itself (for 5+ photos) and small categories
+//   repeat in a shuffled pattern.
 // - Position and speed live in a ref. The requestAnimationFrame loop runs
 //   only while something moves, and pauses when the tab is hidden or the
 //   wall is scrolled off screen. Everything is cleaned up on unmount (the
@@ -59,33 +64,52 @@ const EASE_OUT = 'cubic-bezier(0.22, 1, 0.36, 1)'
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
 
-// Small deterministic hash -> a different photo order in each block.
-function blockSeed(bx, by) {
-  let h = (bx * 374761393 + by * 668265263) | 0
-  h = (h ^ (h >>> 13)) * 1274126177
-  return (h ^ (h >>> 16)) >>> 0
-}
+// The 12 slots of a block sit in 4 columns × 3 rows; on the whole wall a
+// slot is at column gx = bx * 4 + col, row gy = by * 3 + row.
+const SLOT_COLS = 4
+const SLOT_ROWS = 3
 
-// Photo shown in slot `i` of block (bx, by): a seeded order per block, with
-// a stride coprime to n so neighbouring slots differ.
-function photoFor(bx, by, i, n) {
-  if (n <= 1) return 0
-  const seed = blockSeed(bx, by)
-  let stride = 1 + (seed % Math.max(1, n - 1))
-  while (gcd(stride, n) !== 1) stride += 1
-  return ((seed >>> 8) + i * stride) % n
+// Photo order for a wall: a shuffled order (seeded by the photos, so it is
+// stable) and a row step b. Photo at (gx, gy) = order[(gx + b * gy) mod n].
+// Neighbours differ by 1, b, b + 1 or b - 1 (mod n); b is picked so none of
+// those is 0, so the same photo never touches itself when n >= 5.
+function makeLattice(photos) {
+  const n = photos.length
+  let seed = 2166136261
+  for (const p of photos) for (const ch of String(p.id || '')) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619)
+  const order = photos.map((_, i) => i)
+  for (let i = n - 1; i > 0; i -= 1) {
+    seed = Math.imul(seed ^ (seed >>> 15), 2246822507) ^ Math.imul(seed ^ (seed >>> 13), 3266489909)
+    const j = (seed >>> 0) % (i + 1)
+    const tmp = order[i]; order[i] = order[j]; order[j] = tmp
+  }
+  let b = Math.max(2, Math.round(Math.sqrt(n) * 1.33))
+  const ok = (k) => n < 5 || [k % n, (k + 1) % n, (k - 1 + n) % n].every((v) => v !== 0)
+  for (let tries = 0; tries < n && !ok(b); tries += 1) b += 1
+  return { n, order, b }
 }
-function gcd(a, b) { return b ? gcd(b, a % b) : a }
+const mod = (a, n) => ((a % n) + n) % n
+function photoAt(lat, bx, by, i) {
+  if (lat.n <= 1) return 0
+  const gx = bx * SLOT_COLS + (i % SLOT_COLS)
+  const gy = by * SLOT_ROWS + Math.floor(i / SLOT_COLS)
+  return lat.order[mod(gx + lat.b * gy, lat.n)]
+}
 
 export default function DragCanvas({ photos, label, srcFor, onOpen, entrance = 'stagger', apiRef }) {
   const hintId = useId()
   // Reduced motion: no tilt or depth scaling, and a short glide.
   const [D] = useState(() => {
+    const drag = SHOWCASE.drag
+    const phone = typeof window !== 'undefined' && window.matchMedia(`(max-width: ${drag.phoneMaxWidth}px)`).matches
+    const base = phone ? { ...drag, density: drag.densityPhone, depthScale: drag.depthScalePhone, phone: true } : drag
     const reduced = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    return reduced ? { ...SHOWCASE.drag, friction: 0.8, tiltPerSpeed: 0, depthScale: 0, reduced: true } : SHOWCASE.drag
+    return reduced ? { ...base, friction: 0.8, tiltPerSpeed: 0, depthScale: 0, reduced: true } : base
   })
   // Hover effects only where a pointer can hover (not touch screens).
   const [hoverable] = useState(() => typeof window !== 'undefined' && window.matchMedia('(hover: hover) and (pointer: fine)').matches)
+  // How many tiles live in the page: more on wider screens.
+  const [poolSize] = useState(() => (D.phone ? D.poolSizePhone : D.poolSizeDesktop))
   const wrapRef = useRef(null)
   const stageRef = useRef(null)
   const fieldRef = useRef(null)
@@ -93,6 +117,8 @@ export default function DragCanvas({ photos, label, srcFor, onOpen, entrance = '
   const ratiosRef = useRef(new Map()) // photo index -> natural width / height
   const photosRef = useRef(photos)
   photosRef.current = photos
+  const latticeRef = useRef(null)
+  if (!latticeRef.current || latticeRef.current.photos !== photos) latticeRef.current = { photos, ...makeLattice(photos) }
   const srcForRef = useRef(srcFor)
   srcForRef.current = srcFor
   const m = useRef({
@@ -100,7 +126,7 @@ export default function DragCanvas({ photos, label, srcFor, onOpen, entrance = '
     down: false, dragging: false, moved: 0,
     downX: 0, downY: 0, lastX: 0, lastY: 0, lastT: 0, downTile: null,
     raf: 0, running: false, last: 0, placed: false, offscreen: false,
-    geo: null, assigned: new Map(), warned: new Set(),
+    geo: null, assigned: new Map(), warned: new Set(), idle: 0,
     hover: null, hoverRect: null, hoverRaf: 0, hx: 0, hy: 0,
   }).current
 
@@ -117,10 +143,31 @@ export default function DragCanvas({ photos, label, srcFor, onOpen, entrance = '
     }
     t.el.dataset.photo = String(cell.photo)
     t.el.classList.add('is-on')
+    // Tiny blurred preview until the photo itself has loaded.
+    const blur = p ? srcForRef.current(p, D.blurPx) : ''
+    if (t.blurSrc !== blur) { t.blurSrc = blur; t.blur.style.backgroundImage = blur ? `url("${blur}")` : '' }
+    // Off screen (in the margin): load a moment later, at low priority. A
+    // recycled tile shows the blurred preview, not its previous photo.
+    if (!cell.inView) {
+      if (t.img.dataset.want !== srcOf(cell)) t.frame.classList.remove('is-loaded', 'is-failed')
+      t.pending = cell
+      queueIdle()
+      return
+    }
+    t.pending = null
+    loadPhoto(t, cell, 'high')
+  }
+  // Best-fitting width of the tile's photo for this screen.
+  const srcOf = (cell) => {
+    const p = photosRef.current[cell.photo]
     const dpr = Math.min(2, window.devicePixelRatio || 1)
-    const want = cell.w * dpr
-    const best = SRC_WIDTHS.find((sw) => sw >= want) || SRC_WIDTHS[SRC_WIDTHS.length - 1]
-    const src = p ? srcForRef.current(p, best) : ''
+    const best = SRC_WIDTHS.find((sw) => sw >= cell.w * dpr) || SRC_WIDTHS[SRC_WIDTHS.length - 1]
+    return p ? srcForRef.current(p, best) : ''
+  }
+  const loadPhoto = (t, cell, priority) => {
+    const p = photosRef.current[cell.photo]
+    t.img.fetchPriority = priority
+    const src = srcOf(cell)
     if (t.img.dataset.want !== src) {
       t.frame.classList.remove('is-loaded', 'is-failed')
       t.img.dataset.want = src
@@ -139,8 +186,22 @@ export default function DragCanvas({ photos, label, srcFor, onOpen, entrance = '
       if (t.img.complete && t.img.naturalWidth) t.frame.classList.add('is-loaded')
     }
   }
+  // Load the photos of tiles waiting in the margin, a few at a time.
+  const queueIdle = () => {
+    if (m.idle) return
+    m.idle = window.setTimeout(() => {
+      m.idle = 0
+      // Still being dragged or thrown fast: wait, so decoding photos off
+      // screen doesn't cost frames; tiles that come into view load at once.
+      if (m.dragging || Math.abs(m.vx) + Math.abs(m.vy) > 4) { queueIdle(); return }
+      for (const t of poolRef.current) {
+        if (t.key && t.pending) { const c = t.pending; t.pending = null; loadPhoto(t, c, 'low') }
+      }
+    }, D.idleLoadMs)
+  }
   const release = (t) => {
     if (m.hover === t) clearHover()
+    t.pending = null
     t.key = null
     t.el.classList.remove('is-on')
   }
@@ -193,10 +254,12 @@ export default function DragCanvas({ photos, label, srcFor, onOpen, entrance = '
       stage.style.transform = Math.abs(rx) + Math.abs(ry) > 0.01 ? `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)` : ''
     }
     // Slots in view (world coords), nearest the centre first.
-    const n = photosRef.current.length
-    const M = D.marginPx
-    const x0 = -m.ox - M; const x1 = -m.ox + g.vw + M
-    const y0 = -m.oy - M; const y1 = -m.oy + g.vh + M
+    const lat = latticeRef.current
+    const Mx = Math.max(D.marginPx, g.vw * D.marginScreens)
+    const My = Math.max(D.marginPx, g.vh * D.marginScreens)
+    const x0 = -m.ox - Mx; const x1 = -m.ox + g.vw + Mx
+    const y0 = -m.oy - My; const y1 = -m.oy + g.vh + My
+    const vx0 = -m.ox; const vx1 = -m.ox + g.vw; const vy0 = -m.oy; const vy1 = -m.oy + g.vh
     const ccx = -m.ox + g.vw / 2; const ccy = -m.oy + g.vh / 2
     const cells = []
     for (let by = Math.floor(y0 / g.H); by <= Math.floor(y1 / g.H); by += 1) {
@@ -209,7 +272,8 @@ export default function DragCanvas({ photos, label, srcFor, onOpen, entrance = '
           const h = s.h * g.scale
           if (wx + w < x0 || wx > x1 || wy + h < y0 || wy > y1) continue
           const cx = wx + w / 2; const cy = wy + h / 2
-          cells.push({ key: `${bx},${by},${i}`, cx, cy, w, h, photo: photoFor(bx, by, i, n), d: Math.hypot(cx - ccx, cy - ccy) })
+          const inView = wx + w > vx0 && wx < vx1 && wy + h > vy0 && wy < vy1
+          cells.push({ key: `${bx},${by},${i}`, cx, cy, w, h, inView, photo: photoAt(lat, bx, by, i), d: Math.hypot(cx - ccx, cy - ccy) })
         }
       }
     }
@@ -230,9 +294,17 @@ export default function DragCanvas({ photos, label, srcFor, onOpen, entrance = '
         if (!t) continue
         m.assigned.set(c.key, t)
         assign(t, c.key, c)
+      } else if (t.pending && c.inView) {
+        // Came into view before its turn: load it now.
+        t.pending = null
+        loadPhoto(t, c, 'high')
       }
+      // Only tiles on screen need their depth scale refreshed each frame;
+      // a tile in the margin keeps its last transform until it comes in.
+      if ((!c.inView || !D.depthScale) && t.tfKey === c.key) continue
       const sc = 1 - D.depthScale * Math.min(1, c.d / maxD) ** 2
-      t.el.style.transform = `translate3d(${(c.cx - c.w / 2).toFixed(2)}px, ${(c.cy - c.h / 2).toFixed(2)}px, 0) scale(${sc.toFixed(4)})`
+      const tf = `translate3d(${(c.cx - c.w / 2).toFixed(1)}px, ${(c.cy - c.h / 2).toFixed(1)}px, 0) scale(${sc.toFixed(3)})`
+      if (t.tf !== tf) { t.el.style.transform = tf; t.tf = tf; t.tfKey = c.key }
     }
   }
 
@@ -281,7 +353,7 @@ export default function DragCanvas({ photos, label, srcFor, onOpen, entrance = '
     if (!wrap || !field) return undefined
     const cleanups = []
     poolRef.current = [...field.querySelectorAll('.dc-tile')].map((el) => {
-      const t = { el, frame: el.firstElementChild, img: el.querySelector('img'), fb: el.querySelector('.dc-fallback'), key: null, photo: -1, cx: 0, cy: 0, w: 0, h: 0 }
+      const t = { el, frame: el.firstElementChild, img: el.querySelector('img'), blur: el.querySelector('.dc-blur'), blurSrc: '', pending: null, fb: el.querySelector('.dc-fallback'), key: null, photo: -1, cx: 0, cy: 0, w: 0, h: 0 }
       const onLoad = () => {
         if (t.img.currentSrc || t.img.src) t.frame.classList.add('is-loaded')
         if (t.photo >= 0 && t.img.naturalWidth && !ratiosRef.current.has(t.photo)) {
@@ -304,7 +376,7 @@ export default function DragCanvas({ photos, label, srcFor, onOpen, entrance = '
       const vw = wrap.clientWidth
       const vh = wrap.clientHeight
       if (!vw || !vh) return
-      const scale = clamp(vw / 1440, D.layoutScaleMin, 1)
+      const scale = clamp(vw / 1440, D.layoutScaleMin, 1) * D.density
       const old = m.geo
       m.geo = { vw, vh, scale, W: BLOCK.w * scale, H: BLOCK.h * scale }
       if (!m.placed) {
@@ -338,6 +410,7 @@ export default function DragCanvas({ photos, label, srcFor, onOpen, entrance = '
       document.removeEventListener('visibilitychange', onVisibility)
       cleanups.forEach((fn) => fn())
       cancelAnimationFrame(m.hoverRaf)
+      window.clearTimeout(m.idle); m.idle = 0
       stop()
     }
     // Once per mount (the page re-mounts the wall for each category).
@@ -515,10 +588,11 @@ export default function DragCanvas({ photos, label, srcFor, onOpen, entrance = '
 
   // The fixed pool of tiles; the loop fills and recycles them.
   const pool = []
-  for (let i = 0; i < D.poolSize; i += 1) {
+  for (let i = 0; i < poolSize; i += 1) {
     pool.push(
       <div key={i} className="dc-tile">
         <div className="dc-frame">
+          <span className="dc-blur" aria-hidden="true" />
           <img alt="" decoding="async" draggable="false" />
           <span className="dc-fallback" aria-hidden="true" />
         </div>

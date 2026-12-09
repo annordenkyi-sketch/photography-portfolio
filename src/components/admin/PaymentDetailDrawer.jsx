@@ -144,7 +144,7 @@ export default function PaymentDetailDrawer({ paymentId, onClose }) {
                 <dt className="pr-sum-total">Balance</dt>
                 <dd className={`pr-sum-total ${balanceNote.tone}`}>{balanceNote.text}</dd>
               </dl>
-              <Link to={`/admin/bookings?open=${booking.id}`} className="pr-open-booking" onClick={onClose}>
+              <Link to={`/admin/bookings?open=${booking.id}&tab=payments`} className="pr-open-booking" onClick={onClose}>
                 Open booking <span aria-hidden="true">→</span>
               </Link>
             </>

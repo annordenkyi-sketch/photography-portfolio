@@ -121,6 +121,19 @@ export default function Portfolio() {
   const wallEntrance = introPlaying && !revealed ? 'wait' : (switched.current ? 'fade' : 'stagger')
   const wallRef = useRef(null)
   const titleRef = useRef(null)
+  // The hero shows the whole photo below the menu band: keep the band's
+  // height (it changes with the screen width) in --pf-band on the hero.
+  const heroRef = useRef(null)
+  useLayoutEffect(() => {
+    const hero = heroRef.current
+    const nav = document.querySelector('.xoon-nav')
+    if (!hero || !nav) return undefined
+    const set = () => hero.style.setProperty('--pf-band', `${Math.round(nav.getBoundingClientRect().height)}px`)
+    set()
+    const ro = new ResizeObserver(set)
+    ro.observe(nav)
+    return () => ro.disconnect()
+  }, [])
   const [wallZoom, setWallZoom] = useState(null) // { index, zoom } while the viewer is open from the wall
 
   // Browser tab title follows the category; restored when leaving.
@@ -319,7 +332,15 @@ export default function Portfolio() {
     setWallZoom({ index: photo, zoom, items })
   }
 
-  const heroImg = (src, extraClass, priority) => (
+  // Each hero layer: a soft blurred copy filling the band (behind), then the
+  // whole photo, uncropped, on top.
+  const heroImg = (src, extraClass, priority) => [
+    <span
+      key={`fill-${src}`}
+      className={`pf-hero-fill${extraClass ? ` ${extraClass}` : ''}`}
+      style={{ backgroundImage: `url("${sized(src, 64)}")` }}
+      aria-hidden="true"
+    />,
     <img
       key={src}
       className={`pf-hero-img${extraClass ? ` ${extraClass}` : ''}`}
@@ -333,8 +354,8 @@ export default function Portfolio() {
       alt=""
       fetchPriority={priority ? 'high' : undefined}
       decoding="async"
-    />
-  )
+    />,
+  ]
 
   return (
     <div className="xoon-shell" id="top">
@@ -343,7 +364,7 @@ export default function Portfolio() {
       <PublicNav band />
 
       {/* ---------- Hero ---------- */}
-      <header className="pf-hero">
+      <header className="pf-hero" ref={heroRef}>
         {heroLayers.prev && heroImg(heroLayers.prev, '', false)}
         {/* First visit: fade + slow settle; later switches: quick crossfade */}
         {heroLayers.cur && heroImg(heroLayers.cur, heroLayers.swap ? 'pf-hero-img--swap' : 'pf-hero-img--in', true)}

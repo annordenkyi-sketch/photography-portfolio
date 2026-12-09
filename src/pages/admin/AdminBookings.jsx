@@ -43,6 +43,9 @@ export default function AdminBookings() {
   const [filter, setFilter] = useState(() => filterFromParams(searchParams))
   const [page, setPage] = useState(1)
   const [selectedId, setSelectedId] = useState(() => searchParams.get('open'))
+  // Which tab the booking window opens on (links from the Payments page ask for Payments).
+  const [openTab, setOpenTab] = useState(() => searchParams.get('tab'))
+  const openBooking = (bid) => { setOpenTab(null); setSelectedId(bid) }
   const [showAdd, setShowAdd] = useState(false)
   const [toast, showToast] = useToast()
 
@@ -52,7 +55,7 @@ export default function AdminBookings() {
     if (!paramKey) return
     const params = new URLSearchParams(paramKey)
     if (params.has('q') || params.has('status')) setFilter(filterFromParams(params))
-    if (params.get('open')) setSelectedId(params.get('open'))
+    if (params.get('open')) { setSelectedId(params.get('open')); setOpenTab(params.get('tab')) }
     // Keep the address clean once the filter is applied.
     setSearchParams({}, { replace: true })
   }, [paramKey, setSearchParams])
@@ -176,11 +179,11 @@ export default function AdminBookings() {
               </thead>
               <tbody>
                 {pageItems.map((b) => (
-                  <tr key={b.id} onClick={() => setSelectedId(b.id)} tabIndex={0}
+                  <tr key={b.id} onClick={() => openBooking(b.id)} tabIndex={0}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault()
-                        setSelectedId(b.id)
+                        openBooking(b.id)
                       }
                     }}
                   >
@@ -214,7 +217,7 @@ export default function AdminBookings() {
           <ul className="admin-cards">
             {pageItems.map((b) => (
               <li key={b.id}>
-                <button type="button" className="admin-card" onClick={() => setSelectedId(b.id)}>
+                <button type="button" className="admin-card" onClick={() => openBooking(b.id)}>
                   <div className="admin-card-top">
                     <strong>{b.clientName}</strong>
                     <span className="bk-badges">
@@ -263,6 +266,7 @@ export default function AdminBookings() {
       {selectedId && (
         <BookingDetailModal
           id={selectedId}
+          initialTab={openTab === 'payments' ? 'payments' : 'details'}
           onClose={() => setSelectedId(null)}
           onChanged={showToast}
         />

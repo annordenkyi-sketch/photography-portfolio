@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import AdminModal from './AdminModal.jsx'
 import MonthCalendar from './MonthCalendar.jsx'
-import { BookingStatusBadge, PaymentStatusBadge, PaymentStateBadge } from './StatusBadge.jsx'
+import { BookingStatusBadge, PaymentStateBadge } from './StatusBadge.jsx'
 import PaymentReceiptModal from './PaymentReceiptModal.jsx'
 import * as bookingsService from '../../services/bookingsService.js'
 import * as paymentsService from '../../services/paymentsService.js'
@@ -47,7 +47,18 @@ function whatsappHref(phone) {
 
 // `initialAction: 'payment'` opens straight on the Record payment form (used
 // by the "Still owed" list on the Payments page).
-export default function BookingDetailModal({ id, onClose, onChanged, initialAction = null }) {
+// What each payment was for, in plain words (no coloured badge per row).
+function paymentType(p, all) {
+  if (p.status === 'refunded') return 'Refunded'
+  if (p.status === 'failed') return 'Failed'
+  if (p.status === 'deposit_paid') return 'Deposit'
+  const earlier = all.some((x) => x.id !== p.id && (x.status === 'paid' || x.status === 'deposit_paid') && x.date < p.date)
+  return earlier ? 'Balance' : 'Payment'
+}
+
+// `initialTab`: 'details' (default) or 'payments' — e.g. when opened from the
+// Payments page. Saving a payment always switches to Payments.
+export default function BookingDetailModal({ id, onClose, onChanged, initialAction = null, initialTab = 'details' }) {
   // Re-read after every change (a payment recorded here, or anywhere else).
   const { booking, payments } = useDemoData(() => {
     const b = bookingsService.getById(id)
@@ -63,6 +74,8 @@ export default function BookingDetailModal({ id, onClose, onChanged, initialActi
   const [payError, setPayError] = useState('')
   const [receipt, setReceipt] = useState(null) // { id, container } of the receipt on show
   const [savedNote, setSavedNote] = useState('') // shown in the window after a payment
+  const [tab, setTab] = useState(initialTab === 'payments' ? 'payments' : 'details')
+  const tabRefs = { details: useRef(null), payments: useRef(null) }
   // Reject / Cancel: refund what the client already paid (ticked by default).
   const [refundPaid, setRefundPaid] = useState(true)
   const [rejectReason, setRejectReason] = useState('')
@@ -240,10 +253,19 @@ export default function BookingDetailModal({ id, onClose, onChanged, initialActi
       })
     } catch { /* ignore */ }
     demoTour.markDone('payment')
-    const note = `Recorded ${formatCedis(created.amount)} from ${booking.clientName}.`
-    onChanged(note)
-    setSavedNote(note)
-    setAction(null) // back to the details, where Paid and Balance now show it
+    onChanged(`Recorded ${formatCedis(created.amount)} from ${booking.clientName}.`)
+    setSavedNote(`${formatCedis(created.amount)} ${METHOD_LABEL[created.method] || created.method} recorded`)
+    setTab('payments') // the new payment, Paid and Balance are right there
+    setAction(null)
+  }
+
+  // Tabs: arrow keys move between Details and Payments.
+  function onTabKey(e) {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'Home' && e.key !== 'End') return
+    e.preventDefault()
+    const next = e.key === 'Home' ? 'details' : e.key === 'End' ? 'payments' : (tab === 'details' ? 'payments' : 'details')
+    setTab(next)
+    tabRefs[next].current?.focus()
   }
 
   function handleComplete() {
@@ -279,95 +301,87 @@ export default function BookingDetailModal({ id, onClose, onChanged, initialActi
 
         {!action && (
           <>
-            {savedNote && <p className="booking-saved-note" role="status">{savedNote}</p>}
-            <div className="booking-detail-grid">
-              <section className="booking-detail-section">
-                <h3>Contact</h3>
-                <dl className="booking-detail-dl">
-                  <dt>Phone</dt>
-                  <dd>
-                    <a href={`tel:${booking.phone.replace(/\s+/g, '')}`}>{booking.phone}</a>
-                    <a
-                      className="booking-whatsapp"
-                      href={whatsappHref(booking.phone)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      WhatsApp
-                    </a>
-                  </dd>
-                  <dt>Email</dt>
-                  <dd>
-                    {booking.email ? (
-                      <a href={`mailto:${booking.email}`}>{booking.email}</a>
-                    ) : (
-                      <span className="muted">—</span>
-                    )}
-                  </dd>
-                </dl>
-              </section>
+            <div className="bd-tabs" role="tablist" aria-label="Booking sections" onKeyDown={onTabKey}>
+              {[['details', 'Details'], ['payments', `Payments (${payments.length})`]].map(([key, label]) => (
+                <button
+                  key={key}
+                  ref={tabRefs[key]}
+                  type="button"
+                  role="tab"
+                  id={`bd-tab-${key}`}
+                  aria-selected={tab === key}
+                  aria-controls={`bd-panel-${key}`}
+                  tabIndex={tab === key ? 0 : -1}
+                  className={`bd-tab${tab === key ? ' is-on' : ''}`}
+                  onClick={() => setTab(key)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
 
-              <section className="booking-detail-section">
-                <h3>Shoot</h3>
-                <dl className="booking-detail-dl">
-                  <dt>Package</dt>
-                  <dd>{booking.package}</dd>
-                  <dt>Date</dt>
-                  <dd>{formatDate(booking.date)}</dd>
-                  <dt>Slot</dt>
-                  <dd>{slotLabelFor(booking.slotIds) || booking.time}</dd>
-                  <dt>Location</dt>
-                  <dd>{booking.location}</dd>
-                </dl>
-              </section>
-
-              <section className="booking-detail-section booking-detail-section--full">
-                <h3>Notes</h3>
-                <p className={booking.notes ? '' : 'muted'}>{booking.notes || '—'}</p>
+            <div id="bd-panel-details" role="tabpanel" aria-labelledby="bd-tab-details" className="bd-panel" hidden={tab !== 'details'}>
+              <dl className="bd-list">
+                <dt className="bd-group">Shoot</dt><dd className="bd-group" aria-hidden="true" />
+                <dt>Package</dt><dd>{booking.package}</dd>
+                <dt>Date</dt><dd>{formatDate(booking.date)}</dd>
+                <dt>Time</dt><dd>{slotLabelFor(booking.slotIds) || booking.time}</dd>
+                <dt>Location</dt><dd>{booking.location}</dd>
+                <dt className="bd-group">Client</dt><dd className="bd-group" aria-hidden="true" />
+                <dt>Phone</dt>
+                <dd className="bd-phone">
+                  <a href={`tel:${booking.phone.replace(/\s+/g, '')}`}>{booking.phone}</a>
+                  <a className="booking-whatsapp" href={whatsappHref(booking.phone)} target="_blank" rel="noopener noreferrer">WhatsApp</a>
+                </dd>
+                <dt>Email</dt>
+                <dd>{booking.email ? <a href={`mailto:${booking.email}`}>{booking.email}</a> : <span className="muted">—</span>}</dd>
+                <dt className="bd-group">Notes</dt><dd className="bd-group" aria-hidden="true" />
+                <dt className="bd-sr">Notes</dt><dd className={`bd-wide${booking.notes ? '' : ' muted'}`}>{booking.notes || '—'}</dd>
                 {booking.rejectionReason && (
                   <>
-                    <h3 className="booking-reject-heading">Rejection reason</h3>
-                    <p>{booking.rejectionReason}</p>
+                    <dt className="bd-group">Rejection reason</dt><dd className="bd-group" aria-hidden="true" />
+                    <dt className="bd-sr">Reason</dt><dd className="bd-wide">{booking.rejectionReason}</dd>
                   </>
                 )}
-              </section>
+              </dl>
+            </div>
 
-              <section className="booking-detail-section booking-detail-section--full payment-summary">
-                <h3>Payment summary</h3>
-                <div className="payment-totals">
-                  <div>
-                    <span>Total</span>
-                    <strong>{formatCedis(booking.totalAmount)}</strong>
-                  </div>
-                  <div>
-                    <span>Paid</span>
-                    <strong>{formatCedis(paidTotal)}</strong>
-                  </div>
-                  <div className={balance > 0 ? 'balance-outstanding' : 'balance-cleared'}>
-                    <span>Balance</span>
-                    <strong>{formatCedis(balance)}</strong>
-                  </div>
-                </div>
-                {payments.length === 0 ? (
-                  <p className="muted">No payments recorded yet.</p>
-                ) : (
-                  <ul className="payment-list">
-                    {payments.map((p) => (
-                      <li key={p.id}>
-                        <span className="payment-list-date">{formatPaymentDate(p.date)}</span>
-                        <span className="payment-list-method">{METHOD_LABEL[p.method] || p.method}</span>
-                        <span className="payment-list-amount">{formatCedis(p.amount)}</span>
-                        <PaymentStatusBadge status={p.status} />
-                        {p.status !== 'failed' && (
-                          <button type="button" className="payment-list-receipt" onClick={(e) => setReceipt({ id: p.id, container: e.currentTarget.closest('dialog') })}>
-                            Receipt
-                          </button>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
+            <div id="bd-panel-payments" role="tabpanel" aria-labelledby="bd-tab-payments" className="bd-panel" hidden={tab !== 'payments'}>
+              {savedNote && <p className="booking-saved-note" role="status"><span aria-hidden="true">✓</span> {savedNote}</p>}
+              <div className="payment-totals">
+                <div><span>Total</span><strong>{formatCedis(booking.totalAmount)}</strong></div>
+                <div><span>Paid</span><strong>{formatCedis(paidTotal)}</strong></div>
+                <div className={balance > 0 ? 'balance-outstanding' : 'balance-cleared'}><span>Balance</span><strong>{formatCedis(balance)}</strong></div>
+              </div>
+              {payments.length === 0 ? (
+                <p className="muted">No payments recorded yet.</p>
+              ) : (
+                <table className="payment-table">
+                  <thead>
+                    <tr><th scope="col">Date</th><th scope="col">Method</th><th scope="col" className="pt-amount">Amount</th><th scope="col"><span className="bd-sr">Receipt</span></th></tr>
+                  </thead>
+                  <tbody>
+                    {payments.map((p) => {
+                      const type = paymentType(p, payments)
+                      const off = p.status === 'refunded' || p.status === 'failed'
+                      return (
+                        <tr key={p.id} className={off ? 'is-off' : ''}>
+                          <td className="pt-date">{formatPaymentDate(p.date)}</td>
+                          <td className="pt-method">{METHOD_LABEL[p.method] || p.method} <span className="pt-type">· {type}</span></td>
+                          <td className="pt-amount">{formatCedis(p.amount)}</td>
+                          <td className="pt-receipt">
+                            {p.status !== 'failed' && (
+                              <button type="button" className="payment-list-receipt" aria-label={`Receipt for ${formatCedis(p.amount)} on ${formatPaymentDate(p.date)}`} onClick={(e) => setReceipt({ id: p.id, container: e.currentTarget.closest('dialog') })}>
+                                Receipt
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              )}
             </div>
 
             {clashMessage && <p className="form-error booking-clash" role="alert">{clashMessage}</p>}

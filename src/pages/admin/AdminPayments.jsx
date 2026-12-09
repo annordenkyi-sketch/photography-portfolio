@@ -418,6 +418,7 @@ export default function AdminPayments() {
       {openBookingId && (
         <BookingDetailModal
           id={openBookingId}
+          initialTab="payments"
           onClose={() => setOpenBookingId(null)}
           onChanged={showToast}
         />
