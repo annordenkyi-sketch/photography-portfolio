@@ -47,6 +47,16 @@ const PHOTO_STEP_CAP = 8 // never wait longer than 8 steps
 
 // Preferred hero photo per category (falls back to the first photo in
 // that category if one is hidden or removed in Admin).
+// Focal point of each hero photo (CSS object-position), so the subject
+// stays in frame when the photo is cropped to fill the hero.
+const HERO_FOCUS = {
+  all: '50% 45%',
+  wedding: '41% 24%',
+  portrait: '50% 30%',
+  event: '50% 40%',
+  landscape: '50% 50%',
+}
+
 const HERO_PICK = {
   all: 'seed_6',
   wedding: 'seed_5',
@@ -121,19 +131,6 @@ export default function Portfolio() {
   const wallEntrance = introPlaying && !revealed ? 'wait' : (switched.current ? 'fade' : 'stagger')
   const wallRef = useRef(null)
   const titleRef = useRef(null)
-  // The hero shows the whole photo below the menu band: keep the band's
-  // height (it changes with the screen width) in --pf-band on the hero.
-  const heroRef = useRef(null)
-  useLayoutEffect(() => {
-    const hero = heroRef.current
-    const nav = document.querySelector('.xoon-nav')
-    if (!hero || !nav) return undefined
-    const set = () => hero.style.setProperty('--pf-band', `${Math.round(nav.getBoundingClientRect().height)}px`)
-    set()
-    const ro = new ResizeObserver(set)
-    ro.observe(nav)
-    return () => ro.disconnect()
-  }, [])
   const [wallZoom, setWallZoom] = useState(null) // { index, zoom } while the viewer is open from the wall
 
   // Browser tab title follows the category; restored when leaving.
@@ -332,18 +329,12 @@ export default function Portfolio() {
     setWallZoom({ index: photo, zoom, items })
   }
 
-  // Each hero layer: a soft blurred copy filling the band (behind), then the
-  // whole photo, uncropped, on top.
-  const heroImg = (src, extraClass, priority) => [
-    <span
-      key={`fill-${src}`}
-      className={`pf-hero-fill${extraClass ? ` ${extraClass}` : ''}`}
-      style={{ backgroundImage: `url("${sized(src, 64)}")` }}
-      aria-hidden="true"
-    />,
+  // The hero photo fills the whole hero (cover), cropped around its focal point.
+  const heroImg = (src, extraClass, priority) => (
     <img
       key={src}
       className={`pf-hero-img${extraClass ? ` ${extraClass}` : ''}`}
+      style={{ objectPosition: HERO_FOCUS[activeSlug] || '50% 40%' }}
       src={sized(src, 1920)}
       srcSet={isResizable(src)
         ? [960, 1440, 1920, 2400].map((w) => `${sized(src, w)} ${w}w`).join(', ')
@@ -354,17 +345,18 @@ export default function Portfolio() {
       alt=""
       fetchPriority={priority ? 'high' : undefined}
       decoding="async"
-    />,
-  ]
+    />
+  )
 
   return (
     <div className="xoon-shell" id="top">
       <a href="#main" className="xoon-skip">Skip to content</a>
 
-      <PublicNav band />
+      {/* Transparent over the hero photo (as on Home), so the photo reaches the top. */}
+      <PublicNav />
 
       {/* ---------- Hero ---------- */}
-      <header className="pf-hero" ref={heroRef}>
+      <header className="pf-hero">
         {heroLayers.prev && heroImg(heroLayers.prev, '', false)}
         {/* First visit: fade + slow settle; later switches: quick crossfade */}
         {heroLayers.cur && heroImg(heroLayers.cur, heroLayers.swap ? 'pf-hero-img--swap' : 'pf-hero-img--in', true)}
