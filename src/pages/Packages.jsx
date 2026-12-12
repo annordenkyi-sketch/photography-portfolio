@@ -4,7 +4,7 @@ import { packages as localPackages } from '../data/packages.js'
 import * as portfolio from '../services/portfolioService.js'
 import BookingModal from '../components/BookingModal.jsx'
 import PublicNav from '../components/PublicNav.jsx'
-import PublicFooter from '../components/PublicFooter.jsx'
+import SiteFooter from '../components/SiteFooter.jsx'
 
 // /packages — layout after the reference: big centred heading + intro →
 // ruled section heading → one split row per package (photo on one side,
@@ -187,6 +187,8 @@ export default function Packages() {
       <a href="#main" className="xoon-skip">Skip to content</a>
       <PublicNav band />
 
+      {/* The footer reveal stays inside this box, so it never shows over the hero. */}
+      <div className="sf-stage">
       <main id="main" className="pk-main">
         <header className="pk-head">
           <h1 className="pk-title pk-in" style={{ '--pk-delay': '80ms' }}>Packages</h1>
@@ -221,7 +223,8 @@ export default function Packages() {
         </p>
       </main>
 
-      <PublicFooter />
+      <SiteFooter />
+      </div>
 
       {booking && (
         <BookingModal

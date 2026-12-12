@@ -10,7 +10,7 @@ import {
 import { useStudioProfile } from '../hooks/useStudioProfile.js'
 import Lightbox from '../components/Lightbox.jsx'
 import PublicNav from '../components/PublicNav.jsx'
-import PublicFooter from '../components/PublicFooter.jsx'
+import SiteFooter from '../components/SiteFooter.jsx'
 import ShowcaseIntro from '../components/showcase/ShowcaseIntro.jsx'
 import DragCanvas from '../components/showcase/DragCanvas.jsx'
 import { SHOWCASE, isShowcaseCategory, introPlayedThisLoad, markIntroPlayed, introSettings } from '../data/portfolioShowcase.js'
@@ -444,6 +444,8 @@ export default function Portfolio() {
         </ul>
       </nav>
 
+      {/* The footer reveal stays inside this box, so it never shows over the hero. */}
+      <div className="sf-stage">
       <main id="main" className="pf-main">
         {/* ---------- Photo grid ---------- */}
         {!loaded ? null : photos.length === 0 ? (
@@ -500,7 +502,8 @@ export default function Portfolio() {
         </section>
       </main>
 
-      <PublicFooter />
+      <SiteFooter />
+      </div>
 
       {lightboxIndex != null && lightboxItems.length > 0 && (
         <Lightbox

@@ -222,7 +222,7 @@ html.theme-switching *,
 html.theme-switching *::before,
 html.theme-switching *::after {
   transition-property: background-color, color, border-color, fill, stroke, box-shadow !important;
-  transition-duration: 250ms !important;
+  transition-duration: 300ms !important;
   transition-timing-function: ease !important;
   transition-delay: 0s !important;
 }
@@ -5396,59 +5396,6 @@ button.dash-payment-row { background: transparent; border: 0; border-bottom: 1px
 
 
 
-/* --- 9. Site Footer -------------------------------------------------- */
-/* ===== Editorial Site Footer ===========================================
-   Deep charcoal surface, calm typography scale, four content columns on
-   desktop stacked on phone. Hairline rules align with the content
-   container (1120px max), not the viewport. Icons are outlined only —
-   no filled shapes, no emoji, no brand gradients. Large tap targets on
-   phones. Shows a recent-frames strip when the portfolio has photos.
-*/
-
-
-/* The hairline divider between Testimonials/preceding section and the
-   footer. Container-width, not viewport width. Carries equal spacing
-   above (from the preceding section) and below (from the strip or
-   inner padding). */
-
-
-
-/* --- Four-column inner --------------------------------------------- */
-
-
-
-
-
-
-
-
-
-/* Icon-only social row with tappable square targets */
-
-
-
-
-/* Explore / Services link columns */
-
-
-
-
-/* Contact column */
-
-/* WhatsApp CTA — outlined pill, brand amber accent (not green neon) */
-
-
-
-
-/* --- Bottom bar ---------------------------------------------------- */
-
-
-
-
-
-
-
-
 
 /* --- Print rules: show only the receipt ------------------------------- */
 @media print {
@@ -6387,115 +6334,6 @@ button.dash-payment-row { background: transparent; border: 0; border-bottom: 1px
 .xoon-cta-scrim { position: absolute; inset: 0; background: rgb(var(--scrim-rgb) / 0.68); }
 .xoon-cta-content { position: relative; z-index: 1; max-width: 36rem; }
 .xoon-cta-text { margin: 0.75rem 0 1.5rem; color: var(--on-photo-muted); line-height: 1.55; }
-
-/* --------  Footer: brand | Useful links | Contact | Follow us  --------
-   Left-aligned columns (easier to scan than centred), one consistent
-   title style, 44px touch targets, and a bottom bar with copyright +
-   back-to-top. Columns: 1 → 2 (phone) → 3 (≥760, brand on its own row)
-   → 4 (≥1024). */
-.xoon-footer {
-  background: var(--xoon-bg);
-  border-top: 1px solid var(--xoon-rule);
-  padding: var(--xoon-section-y) var(--xoon-gutter) 0;
-  color: var(--xoon-ink);
-}
-.xoon-footer-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2.5rem 2rem;
-  max-width: 72rem;
-  margin: 0 auto;
-}
-.xoon-footer-brand { grid-column: 1 / -1; }
-.xoon-footer-col:last-child:nth-child(even) { grid-column: 1 / -1; }
-@media (min-width: 760px) {
-  .xoon-footer-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .xoon-footer-col:last-child:nth-child(even) { grid-column: auto; }
-}
-@media (min-width: 1024px) {
-  .xoon-footer-grid { grid-template-columns: 1.5fr 1fr 1.25fr 1fr; gap: 2rem 3rem; }
-  .xoon-footer-brand { grid-column: auto; }
-}
-.xoon-footer-brand .xoon-logo { font-size: 1.25rem; }
-.xoon-footer-eyebrow {
-  margin: 0.75rem 0 0;
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-  color: var(--xoon-amber-text);
-}
-.xoon-footer-title {
-  margin: 0 0 1rem;
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--xoon-ink-muted);
-}
-.xoon-footer-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  font-style: normal; /* <address> defaults to italic */
-}
-.xoon-footer-list a,
-.xoon-footer-list span {
-  display: inline-flex;
-  align-items: center;
-  min-height: 40px;
-  color: var(--xoon-ink);
-  font-size: 0.95rem;
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-.xoon-footer-list span { color: var(--xoon-ink-muted); }
-.xoon-footer-list a:hover { color: var(--xoon-amber-text); }
-.xoon-footer-list a:focus-visible,
-.xoon-footer-top:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; border-radius: 2px; }
-.xoon-footer-social {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-.xoon-footer-social a {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px; height: 44px;
-  border: 1px solid var(--xoon-rule);
-  border-radius: 50%;
-  color: var(--xoon-ink);
-}
-.xoon-footer-social a:hover { color: var(--xoon-amber-text); border-color: var(--xoon-amber-text); }
-.xoon-footer-social a:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
-.xoon-footer-bottom {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.5rem 1.5rem;
-  max-width: 72rem;
-  margin: var(--xoon-head-gap) auto 0;
-  padding: 1.25rem 0 1.5rem;
-  border-top: 1px solid var(--xoon-rule);
-}
-.xoon-footer-bottom p { margin: 0; color: var(--xoon-ink-muted); font-size: 0.8rem; }
-.xoon-footer-top {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  min-height: 44px;
-  color: var(--xoon-ink-muted);
-  font-size: 0.8rem;
-  text-decoration: none;
-}
-.xoon-footer-top:hover { color: var(--xoon-amber-text); }
 
 /* ========================================================================
    PORTFOLIO PAGE (/portfolio): menu over a full-width hero with a big
@@ -8760,11 +8598,40 @@ html:has(.xoon-shell) { -webkit-tap-highlight-color: transparent; }
   grid-area: 1 / 1;
   transition: opacity 250ms cubic-bezier(0.23, 1, 0.32, 1), transform 250ms cubic-bezier(0.23, 1, 0.32, 1);
 }
-:root:not([data-theme="dark"]) .theme-toggle-sun,
-[data-theme="dark"] .theme-toggle-moon {
+/* One icon per mode: sun (Light), moon (Dark), half sun / half moon (Auto). */
+.theme-toggle:not([data-mode="light"]) .theme-toggle-sun,
+.theme-toggle:not([data-mode="dark"]) .theme-toggle-moon,
+.theme-toggle:not([data-mode="auto"]) .theme-toggle-auto {
   opacity: 0;
   transform: scale(0.55) translateY(5px);
 }
+
+/* Auto switched the theme while the page was open: a small note. */
+.theme-toast-region {
+  position: fixed;
+  left: 50%;
+  bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
+  z-index: 1000;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  pointer-events: none;
+}
+.theme-toast {
+  margin: 0;
+  padding: 0.7rem 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-elevated);
+  color: var(--color-text);
+  box-shadow: 0 12px 30px -16px var(--shadow-tint);
+  font-size: 0.88rem;
+  font-weight: 500;
+  text-align: center;
+  animation: theme-toast-in 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes theme-toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .theme-toast { animation: none; } }
 .theme-toggle:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
   .theme-toggle-icon { transition: none; }

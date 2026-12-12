@@ -18,20 +18,9 @@
          src/theme/theme.js when the visitor switches. -->
     <meta name="theme-color" content="#F4F2EE" />
     <!-- Set the theme before anything paints (no flash of the wrong one):
-         the saved choice, else the system setting. Keep the key and colours
-         in step with src/theme/theme.js. -->
-    <script>
-      (function () {
-        var t = null
-        try { t = localStorage.getItem('perry:theme') } catch (e) {}
-        if (t !== 'light' && t !== 'dark') {
-          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-        }
-        document.documentElement.setAttribute('data-theme', t)
-        var m = document.querySelector('meta[name="theme-color"]')
-        if (m) m.setAttribute('content', t === 'dark' ? '#121211' : '#F4F2EE')
-      })()
-    </script>
+         the saved mode, else Auto by the visitor's local time. Filled in by
+         vite.config.js from src/theme/themeSchedule.js (one source). -->
+    <!-- THEME_BOOT -->
     <title>Perry Studios</title>
   </head>
   <body>

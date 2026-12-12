@@ -9,6 +9,7 @@ import NotificationToastHost from './NotificationToastHost.jsx'
 import { toIsoDate } from './MonthCalendar.jsx'
 import { useDemoData, STORAGE_ERROR_EVENT } from '../../services/demoStorage.js'
 import ThemeToggle from '../ThemeToggle.jsx'
+import SiteFooter from '../SiteFooter.jsx'
 import * as demoTour from '../../services/demoTour.js'
 
 /* --- Grouped navigation ------------------------------------------------- */
@@ -291,6 +292,7 @@ export default function AdminLayout() {
           )}
           <Outlet />
         </section>
+        <SiteFooter variant="admin" />
       </div>
 
       <NotificationToastHost onOpen={openNotification} />

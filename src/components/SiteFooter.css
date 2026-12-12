@@ -1,0 +1,387 @@
+/* ========================================================================
+   SITE FOOTER — the one footer (SiteFooter.jsx), public and admin.
+   A frosted-glass panel floating over a dimmed Portfolio photo with soft
+   amber glows. Only the panel uses backdrop-filter; the photo and glows
+   behind it are a plain image and gradients (no blur layer), so scrolling
+   stays cheap. Public footers reveal from under the page (see "Background
+   reveal" below). Colours come from the theme tokens; the glass tokens
+   below switch with the theme.
+   ======================================================================== */
+:root {
+  --sf-page-bg: var(--color-bg);               /* the photo fades into this */
+  --sf-tint: rgba(255, 255, 255, 0.6);         /* glass tint, light mode */
+  --sf-tint-solid: rgba(255, 255, 255, 0.94);  /* no blur / reduced transparency */
+  --sf-border: rgba(255, 255, 255, 0.2);
+  --sf-highlight: rgba(255, 255, 255, 0.55);   /* thin inner line at the top edge */
+  --sf-shadow: 0 30px 80px -32px rgb(var(--scrim-rgb) / 0.35), 0 8px 24px -12px rgb(var(--scrim-rgb) / 0.18);
+  --sf-scrim: 0.7;                             /* how much page colour covers the photo */
+  --sf-rule: rgb(var(--scrim-rgb) / 0.12);
+  --sf-grain: 0.05;
+  --sf-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --sf-shift: 40px;                            /* reveal parallax distance */
+  --sf-curtain-shadow: 0 28px 50px -28px rgb(var(--scrim-rgb) / 0.4);
+}
+[data-theme="dark"] {
+  --sf-tint: rgba(255, 255, 255, 0.08);
+  --sf-tint-solid: rgba(40, 39, 37, 0.96);
+  --sf-border: rgba(255, 255, 255, 0.18);
+  --sf-highlight: rgba(255, 255, 255, 0.22);
+  --sf-shadow: 0 30px 80px -30px rgb(0 0 0 / 0.6), 0 8px 24px -12px rgb(0 0 0 / 0.4);
+  --sf-scrim: 0.94;                            /* dimmer here: grey text needs a dark base */
+  --sf-grain: 0.03;
+  --sf-rule: rgba(255, 255, 255, 0.14);
+  --sf-curtain-shadow: 0 28px 50px -24px rgb(0 0 0 / 0.75);
+}
+.admin-layout { --sf-page-bg: var(--admin-bg); }
+
+/* --- Frame: the photo behind, the glass on top ------------------------- */
+.site-footer {
+  position: relative;
+  isolation: isolate;
+  padding: 24px;
+  color: var(--color-text);
+}
+.site-footer--admin { margin-top: auto; padding: 16px 24px 24px; }
+.sf-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  background: var(--sf-page-bg);
+}
+/* The moving layer (photo + glows): taller than the footer by the
+   parallax distance so it never shows a gap while it rises. */
+.sf-backdrop-layer {
+  position: absolute;
+  inset: calc(-1 * var(--sf-shift)) 0 0;
+}
+.sf-backdrop img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+/* Soft amber glows over the photo, under the dimming, so the text
+   contrast still holds over any photo. */
+.sf-backdrop-layer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(38% 55% at 14% 72%, color-mix(in srgb, var(--color-accent) 60%, transparent), transparent 72%),
+    radial-gradient(32% 48% at 86% 28%, color-mix(in srgb, var(--color-accent) 45%, transparent), transparent 72%);
+}
+/* Dim the photo and fade it into the page above, so the footer starts
+   seamlessly from the section before it. */
+.sf-backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg,
+    var(--sf-page-bg) 0%,
+    color-mix(in srgb, var(--sf-page-bg) calc(var(--sf-scrim) * 100%), transparent) 45%,
+    color-mix(in srgb, var(--sf-page-bg) calc(var(--sf-scrim) * 100%), transparent) 100%);
+}
+
+.sf-panel {
+  position: relative;
+  isolation: isolate;
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: clamp(1.75rem, 3.5vw, 3rem) clamp(1.25rem, 4vw, 3rem) 0;
+  border: 1px solid var(--sf-border);
+  border-radius: 28px;
+  background: var(--sf-tint);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: inset 0 1px 0 var(--sf-highlight), var(--sf-shadow);
+}
+/* Fine grain for a real frosted feel: one tiny SVG tile, cached. */
+.sf-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: var(--sf-grain);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* No blur support, or the visitor asked for less transparency: an almost
+   solid tint (text contrast is then the plain token contrast). */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .sf-panel { background: var(--sf-tint-solid); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .sf-panel {
+    background: var(--sf-tint-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* --- Public content ----------------------------------------------------- */
+.sf-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2rem;
+}
+@media (min-width: 640px) {
+  .sf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sf-brand { grid-column: 1 / -1; }
+}
+@media (min-width: 1024px) {
+  .sf-grid { grid-template-columns: 1.5fr 1fr 1.25fr; gap: 2rem 3rem; }
+  .sf-grid--social { grid-template-columns: 1.5fr 1fr 1.25fr 1fr; }
+  .sf-brand { grid-column: auto; }
+}
+
+.sf-brand-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 44px;
+  color: var(--color-text);
+  font-size: 1.25rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+.sf-brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--sf-rule);
+  border-radius: 6px;
+  color: var(--color-accent-text);
+  font-size: 0.9rem;
+}
+.sf-brand-line {
+  margin: 0.6rem 0 1.25rem;
+  color: var(--color-text-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+.sf-book {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0 1.4rem;
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-decoration: none;
+  transition: background-color 180ms ease, transform 160ms var(--sf-ease);
+}
+.sf-book:hover { background: var(--color-accent-hover); }
+.sf-book:active { transform: scale(0.97); }
+
+.sf-title {
+  margin: 0 0 0.75rem;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.sf-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-style: normal; /* <address> defaults to italic */
+}
+.sf-list a,
+.sf-list span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  color: var(--color-text);
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+}
+.sf-list span { color: var(--color-text-muted); }
+
+/* Links: a soft underline that firms up on hover. */
+.sf-list a,
+.sf-top {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 5px;
+  text-decoration-color: transparent;
+  transition: text-decoration-color 180ms ease, color 180ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .sf-list a:hover,
+  .sf-top:hover { text-decoration-color: currentColor; }
+}
+
+.sf-social {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sf-social a,
+.sf-theme {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--sf-rule);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-text);
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .sf-social a:hover,
+  .sf-theme:hover { border-color: var(--color-accent-line); box-shadow: 0 0 0 4px var(--color-accent-soft); }
+}
+
+.sf-bottom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  margin-top: clamp(1.75rem, 3vw, 2.5rem);
+  padding: 0.9rem 0 1rem;
+  border-top: 1px solid var(--sf-rule);
+}
+.sf-copy { margin: 0; color: var(--color-text-muted); font-size: 0.8rem; }
+.sf-bottom-actions { display: flex; align-items: center; gap: 0.75rem; }
+.sf-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 44px;
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+}
+
+.site-footer a:focus-visible,
+.site-footer button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.sf-list a:focus-visible,
+.sf-top:focus-visible { border-radius: 2px; }
+
+/* --- Admin: one slim line ------------------------------------------------ */
+.site-footer--admin .sf-panel { padding: 0.85rem clamp(1rem, 3vw, 1.75rem); }
+.sf-admin-line {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.82rem;
+  text-align: center;
+}
+
+/* --- Phones: one column, smaller margins -------------------------------- */
+@media (max-width: 639px) {
+  .site-footer { padding: 16px; }
+  .site-footer--admin { padding: 8px 16px 16px; }
+  .sf-panel { border-radius: 24px; }
+  .sf-list a,
+  .sf-list span { min-height: 44px; }
+  .sf-bottom { flex-direction: column; align-items: flex-start; }
+}
+
+/* --- Entrance: fade and rise once, when it scrolls into view ------------ */
+.sf-anim .sf-panel {
+  opacity: 0;
+  transform: translateY(16px);
+  transition: opacity 500ms var(--sf-ease), transform 500ms var(--sf-ease);
+}
+.sf-anim.is-in .sf-panel { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .sf-anim .sf-panel { opacity: 1; transform: none; transition: none; }
+  .sf-book,
+  .sf-list a,
+  .sf-top,
+  .sf-social a,
+  .sf-theme { transition: none; }
+  .sf-book:active { transform: none; }
+}
+
+/* ========================================================================
+   Background reveal (public footer; SiteFooter.jsx adds --reveal when the
+   footer fits on the screen and motion is allowed). The footer stays in
+   flow but sticks to the bottom under <main>; <main> gets a solid page
+   background, rounded bottom corners and a soft edge shadow, so scrolling
+   to the end lifts it off the footer like a curtain. Sticky needs no
+   spacer margin, so the page height never changes: no shift, no jump, no
+   second scrollbar.
+   Pages wrap <main> and the footer in <div class="sf-stage">: a sticky
+   element can only move inside its parent, so the footer can never rise
+   above the top of <main> (it never shows over the hero or anything else
+   above the page content).
+   ======================================================================== */
+.site-footer--reveal {
+  position: sticky;
+  bottom: 0;
+  z-index: 0;
+  overflow: clip; /* the rising layers never add scroll height */
+}
+main:has(~ .site-footer--reveal) {
+  position: relative;
+  z-index: 1;
+  background: var(--color-bg);
+  border-bottom-left-radius: 32px;
+  border-bottom-right-radius: 32px;
+  overflow: clip;
+  box-shadow: var(--sf-curtain-shadow);
+  view-timeline-name: --sf-curtain;
+}
+:has(> main ~ .site-footer--reveal) { timeline-scope: --sf-curtain; }
+/* Under the curtain the photo is evenly dimmed (no fade to the page
+   colour), so the rounded edge reads against it. */
+.site-footer--reveal .sf-backdrop::after {
+  background: color-mix(in srgb, var(--sf-page-bg) calc(var(--sf-scrim) * 100%), transparent);
+}
+@media (max-width: 639px) {
+  :root { --sf-shift: 20px; }
+  main:has(~ .site-footer--reveal) { border-bottom-left-radius: 24px; border-bottom-right-radius: 24px; }
+}
+
+/* Parallax + staggered entrance, tied to the curtain lifting (scroll-driven
+   animations: Chrome/Edge 115+, Safari 26+). The range runs from the moment
+   <main>'s bottom edge leaves the bottom of the screen until it has moved
+   up by the footer's height (--sf-h, measured in SiteFooter.jsx). Elsewhere
+   the footer is simply revealed, with no parallax. Transform and opacity
+   only; nothing moves unless the page is scrolled. !important: an exception
+   to the site-wide animation kill in index.css (like the hero entrance). */
+@supports (animation-timeline: view()) and (timeline-scope: none) {
+  .site-footer--reveal .sf-backdrop-layer,
+  .site-footer--reveal .sf-panel {
+    animation: sf-rise linear both !important;
+    animation-timeline: --sf-curtain !important;
+    animation-range: exit 0px exit var(--sf-h, 400px) !important;
+  }
+  .site-footer--reveal :is(.sf-brand, .sf-col, .sf-bottom) {
+    animation: sf-fade-up linear both !important;
+    animation-timeline: --sf-curtain !important;
+    animation-range:
+      exit calc(var(--sf-h, 400px) * (0.2 + 0.08 * var(--i, 0)))
+      exit calc(var(--sf-h, 400px) * (0.68 + 0.08 * var(--i, 0))) !important;
+  }
+}
+@keyframes sf-rise {
+  from { transform: translateY(var(--sf-shift)); }
+  to { transform: none; }
+}
+@keyframes sf-fade-up {
+  from { opacity: 0; transform: translateY(calc(var(--sf-shift) * 0.5)); }
+  to { opacity: 1; transform: none; }
+}

@@ -1,6 +1,6 @@
 // =========================================================================
 // Content for the public Home page sections (About, Services, How Booking
-// Works, Testimonials, CTA, Footer). All editable here — the Home page
+// Works, Testimonials, CTA). All editable here — the Home page
 // never hard-codes strings. Studio name, tagline, contact details and
 // social handles come from the studio profile (Admin → Settings), NOT
 // this file, so they're editable live without a code change.
@@ -81,16 +81,6 @@ export const homeContent = {
         imageAlt: 'Silhouette of a pregnant woman standing on the shore at dusk.',
       },
     ],
-  },
-
-  footer: {
-    tagline: 'Photography across Accra and beyond.',
-    quickLinks: [
-      { label: 'Home',     to: '/home' },
-      { label: 'Portfolio', to: '/portfolio' },
-      { label: 'Packages', to: '/packages' },
-    ],
-    smallPrint: 'Available for weddings, portraits, events, and editorial commissions.',
   },
 }
 

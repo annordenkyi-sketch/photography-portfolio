@@ -5,6 +5,7 @@ import Portfolio from './pages/Portfolio.jsx'
 import Packages from './pages/Packages.jsx'
 import Contact from './pages/Contact.jsx'
 import { usePageTransition } from './hooks/usePageTransition.js'
+import ThemeToast from './components/ThemeToast.jsx'
 
 // The admin area is loaded only when an /admin URL is opened.
 const AdminApp = lazy(() => import('./AdminApp.jsx'))
@@ -31,13 +32,18 @@ export default function App() {
   // /admin/*  Admin    — plain
   if (isAdmin) {
     return (
-      <Suspense fallback={null}>
-        <AdminApp />
-      </Suspense>
+      <>
+        <Suspense fallback={null}>
+          <AdminApp />
+        </Suspense>
+        <ThemeToast />
+      </>
     )
   }
 
   return (
+    <>
+    <ThemeToast />
     <Routes>
       <Route path="/" element={<Navigate to="/home" replace />} />
       <Route path="/home" element={<Home />} />
@@ -48,5 +54,6 @@ export default function App() {
       {/* The old booking page: bookings now happen from Packages. */}
       <Route path="/book" element={<Navigate to="/packages" replace />} />
     </Routes>
+    </>
   )
 }

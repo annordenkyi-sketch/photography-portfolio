@@ -5,7 +5,7 @@ import * as portfolio from '../services/portfolioService.js'
 import { useStudioProfile } from '../hooks/useStudioProfile.js'
 import Lightbox from '../components/Lightbox.jsx'
 import PublicNav from '../components/PublicNav.jsx'
-import PublicFooter from '../components/PublicFooter.jsx'
+import SiteFooter from '../components/SiteFooter.jsx'
 
 // Landing page: hero → featured work → testimonials →
 // final call to action → footer.
@@ -182,6 +182,8 @@ export default function Home() {
         </div>
       </header>
 
+      {/* The footer reveal stays inside this box, so it never shows over the hero. */}
+      <div className="sf-stage">
       <main id="main">
         {/* ---------- Featured work ---------- */}
         <section className="xoon-section" aria-labelledby="work-head">
@@ -301,7 +303,8 @@ export default function Home() {
         </section>
       </main>
 
-      <PublicFooter />
+      <SiteFooter />
+      </div>
 
       {lightboxIndex != null && lightboxItems.length > 0 && (
         <Lightbox
