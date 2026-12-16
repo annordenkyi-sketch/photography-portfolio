@@ -9,6 +9,7 @@ import BookingDetailModal from '../../components/admin/BookingDetailModal.jsx'
 import useToast from '../../components/admin/useToast.jsx'
 import { toIsoDate } from '../../components/admin/MonthCalendar.jsx'
 import { formatCedis, METHOD_LABEL, startOfDay, fromIsoDate } from '../../utils/adminFormat.js'
+import Button from '../../components/ui/Button.jsx'
 
 const DEFAULT_FILTER = { status: 'all', method: 'all', range: 'all', dateFrom: '', dateTo: '', search: '' }
 const MONTH_FORMATTER = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' })
@@ -211,9 +212,9 @@ export default function AdminPayments() {
           </p>
         </div>
         <div className="admin-page-heading-actions">
-          <button type="button" className="btn btn-secondary" onClick={handleExport} disabled={filtered.length === 0}>
+          <Button variant="secondary" onClick={handleExport} disabled={filtered.length === 0}>
             Export CSV
-          </button>
+          </Button>
         </div>
       </header>
 
@@ -255,21 +256,21 @@ export default function AdminPayments() {
                 </div>
                 <p className="pay-owed-amount">{formatCedis(balance)}</p>
                 {booking.status === 'pending' ? (
-                  <button type="button" className="btn btn-secondary pay-owed-btn" onClick={() => setOpenBookingId(booking.id)}>
+                  <Button variant="secondary" className="pay-owed-btn" onClick={() => setOpenBookingId(booking.id)}>
                     Open booking
-                  </button>
+                  </Button>
                 ) : (
-                  <button type="button" className="btn btn-secondary pay-owed-btn" onClick={() => setPayBookingId(booking.id)}>
+                  <Button variant="secondary" className="pay-owed-btn" onClick={() => setPayBookingId(booking.id)}>
                     Record payment
-                  </button>
+                  </Button>
                 )}
               </li>
             ))}
           </ul>
           {owed.length > OWED_PREVIEW && (
-            <button type="button" className="pay-owed-more" onClick={() => setShowAllOwed((v) => !v)}>
+            <Button skin="pay-owed-more" variant="link" onClick={() => setShowAllOwed((v) => !v)}>
               {showAllOwed ? 'Show fewer' : `Show all ${owed.length}`}
-            </button>
+            </Button>
           )}
         </section>
       )}
@@ -328,7 +329,7 @@ export default function AdminPayments() {
             <option value="failed">Failed</option>
           </select>
         </div>
-        <button type="button" className="admin-filter-reset" onClick={reset}>Clear</button>
+        <Button skin="admin-filter-reset" variant="link" onClick={reset}>Clear</Button>
       </section>
 
       {grouped.length === 0 ? (

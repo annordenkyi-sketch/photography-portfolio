@@ -11,6 +11,7 @@ import * as demoTour from '../../services/demoTour.js'
 import { useDemoData } from '../../services/demoStorage.js'
 import { toIsoDate } from './MonthCalendar.jsx'
 import { formatCedis, METHOD_LABEL, fromIsoDate } from '../../utils/adminFormat.js'
+import Button from '../ui/Button.jsx'
 
 const METHOD_KEYS = Object.keys(METHOD_LABEL)
 
@@ -114,7 +115,7 @@ export default function BookingDetailModal({ id, onClose, onChanged, initialActi
           <h2 id="booking-missing-title">Booking not found</h2>
           <p>This booking no longer exists.</p>
           <div className="admin-modal-actions">
-            <button type="button" className="btn btn-secondary" onClick={onClose}>Close</button>
+            <Button variant="secondary" onClick={onClose}>Close</Button>
           </div>
         </div>
       </AdminModal>
@@ -387,34 +388,34 @@ export default function BookingDetailModal({ id, onClose, onChanged, initialActi
             {clashMessage && <p className="form-error booking-clash" role="alert">{clashMessage}</p>}
             <footer className="admin-modal-actions">
               {canAccept && (
-                <button type="button" className="btn btn-primary" onClick={handleAccept}>
+                <Button onClick={handleAccept}>
                   Accept
-                </button>
+                </Button>
               )}
               {canPay && (
-                <button type="button" className="btn btn-primary" onClick={openPayment}>
+                <Button onClick={openPayment}>
                   Record payment
-                </button>
+                </Button>
               )}
               {canReject && (
-                <button type="button" className="btn btn-secondary" onClick={() => setAction('reject')}>
+                <Button variant="secondary" onClick={() => setAction('reject')}>
                   Reject
-                </button>
+                </Button>
               )}
               {canReschedule && (
-                <button type="button" className="btn btn-secondary" onClick={() => setAction('reschedule')}>
+                <Button variant="secondary" onClick={() => setAction('reschedule')}>
                   Reschedule
-                </button>
+                </Button>
               )}
               {canComplete && (
-                <button type="button" className="btn btn-secondary" onClick={handleComplete}>
+                <Button variant="secondary" onClick={handleComplete}>
                   Mark complete
-                </button>
+                </Button>
               )}
               {canCancel && (
-                <button type="button" className="btn btn-danger" onClick={() => setAction('cancel')}>
+                <Button tone="danger" onClick={() => setAction('cancel')}>
                   Cancel booking
-                </button>
+                </Button>
               )}
               {!canAccept && !canPay && !canReject && !canReschedule && !canComplete && !canCancel && (
                 <p className="muted">No actions available for this status.</p>
@@ -491,12 +492,12 @@ export default function BookingDetailModal({ id, onClose, onChanged, initialActi
             </div>
             {payError && <p className="form-error rp-error" role="alert">{payError}</p>}
             <div className="admin-modal-actions rp-actions">
-              <button type="button" className="rp-back" onClick={() => setAction(null)}>
+              <Button skin="rp-back" variant="link" back onClick={() => setAction(null)}>
                 Back
-              </button>
-              <button type="submit" className="btn btn-primary">
+              </Button>
+              <Button type="submit">
                 Save payment
-              </button>
+              </Button>
             </div>
           </form>
         )}
@@ -520,12 +521,12 @@ export default function BookingDetailModal({ id, onClose, onChanged, initialActi
             </div>
             {refundChoice}
             <div className="admin-modal-actions">
-              <button type="button" className="btn btn-secondary" onClick={() => setAction(null)}>
+              <Button variant="secondary" back onClick={() => setAction(null)}>
                 Back
-              </button>
-              <button type="submit" className="btn btn-danger" disabled={!rejectReason.trim()}>
+              </Button>
+              <Button tone="danger" type="submit" disabled={!rejectReason.trim()}>
                 Confirm rejection
-              </button>
+              </Button>
             </div>
           </form>
         )}
@@ -573,12 +574,12 @@ export default function BookingDetailModal({ id, onClose, onChanged, initialActi
               </div>
             )}
             <div className="admin-modal-actions">
-              <button type="button" className="btn btn-secondary" onClick={() => setAction(null)}>
+              <Button variant="secondary" back onClick={() => setAction(null)}>
                 Back
-              </button>
-              <button type="submit" className="btn btn-primary" disabled={!newDate || newSlotIds.length === 0}>
+              </Button>
+              <Button type="submit" disabled={!newDate || newSlotIds.length === 0}>
                 Save new slot
-              </button>
+              </Button>
             </div>
           </form>
         )}
@@ -592,12 +593,12 @@ export default function BookingDetailModal({ id, onClose, onChanged, initialActi
             </p>
             {refundChoice}
             <div className="admin-modal-actions">
-              <button type="button" className="btn btn-secondary" onClick={() => setAction(null)}>
+              <Button variant="secondary" onClick={() => setAction(null)}>
                 No, keep it
-              </button>
-              <button type="button" className="btn btn-danger" onClick={handleCancel}>
+              </Button>
+              <Button tone="danger" onClick={handleCancel}>
                 Yes, cancel booking
-              </button>
+              </Button>
             </div>
           </div>
         )}

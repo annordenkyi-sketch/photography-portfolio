@@ -4,6 +4,7 @@ import MonthCalendar from './MonthCalendar.jsx'
 import { packages } from '../../data/packages.js'
 import * as bookingsService from '../../services/bookingsService.js'
 import * as slotsService from '../../services/slotsService.js'
+import Button from '../ui/Button.jsx'
 
 const emptyForm = {
   clientName: '',
@@ -200,8 +201,8 @@ export default function AddBookingModal({ onClose, onCreated, defaultDate }) {
           </div>
 
           <div className="admin-modal-actions">
-            <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn btn-primary">Add booking</button>
+            <Button variant="secondary" onClick={onClose}>Cancel</Button>
+            <Button type="submit">Add booking</Button>
           </div>
         </form>
       </div>

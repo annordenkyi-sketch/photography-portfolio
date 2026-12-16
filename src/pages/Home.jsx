@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { homeContent } from '../data/homeContent.js'
 import * as portfolio from '../services/portfolioService.js'
 import { useStudioProfile } from '../hooks/useStudioProfile.js'
 import Lightbox from '../components/Lightbox.jsx'
 import PublicNav from '../components/PublicNav.jsx'
 import SiteFooter from '../components/SiteFooter.jsx'
+import Button from '../components/ui/Button.jsx'
 
 // Landing page: hero → featured work → testimonials →
 // final call to action → footer.
@@ -176,8 +176,8 @@ export default function Home() {
           {/* Location as a plain line under the name (no label above the heading) */}
           <p className="xoon-hero-sub xoon-hero-anim xoon-hero-anim-2">Photography · Accra, Ghana</p>
           <div className="xoon-hero-actions xoon-hero-anim xoon-hero-anim-4">
-            <Link to="/portfolio" className="xoon-btn xoon-btn--ghost">View Portfolio</Link>
-            <Link to="/packages" className="xoon-btn">Book a Session</Link>
+            <Button to="/portfolio" variant="secondary">View Portfolio</Button>
+            <Button to="/packages">Book a Session</Button>
           </div>
         </div>
       </header>
@@ -216,7 +216,7 @@ export default function Home() {
             ))}
           </ul>
           <div className="xoon-center xoon-reveal">
-            <Link to="/portfolio" className="xoon-text-link">View full portfolio →</Link>
+            <Button to="/portfolio" variant="link">View full portfolio</Button>
           </div>
         </section>
 
@@ -298,7 +298,7 @@ export default function Home() {
           <div className="xoon-cta-content">
             <h2 id="cta-head" className="xoon-heading">Ready to book your session?</h2>
             <p className="xoon-cta-text">Pick a package and a date — I&rsquo;ll confirm within 48 hours.</p>
-            <Link to="/packages" className="xoon-btn">Book a Session</Link>
+            <Button to="/packages">Book a Session</Button>
           </div>
         </section>
       </main>

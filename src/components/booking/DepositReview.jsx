@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { DEPOSIT_PERCENT, formatCedis, depositFor } from '../../data/packages.js'
+import Button from '../ui/Button.jsx'
 
 // Step 2: what's booked, the deposit and the balance, then Pay or Pay later.
 // Placeholder cancellation wording — the studio can change it here.
@@ -30,10 +31,10 @@ export default function DepositReview({ booking, pkg, slotLabel, location, onBac
         <p className="bkx-note">{CANCELLATION_NOTE}</p>
       </div>
       <footer className="bk2-foot bkx-foot">
-        <button type="button" className="bkx-text-btn" onClick={onBack}>Back</button>
+        <Button variant="ghost" back onClick={onBack}>Back</Button>
         <div className="bkx-foot-actions">
-          <button type="button" className="bkx-secondary bk-press" onClick={onPayLater}>Pay later</button>
-          <button type="button" className="bk2-confirm bk-press" onClick={onPay}>Pay deposit {formatCedis(deposit)}</button>
+          <Button variant="secondary" onClick={onPayLater}>Pay later</Button>
+          <Button onClick={onPay}>Pay deposit {formatCedis(deposit)}</Button>
         </div>
       </footer>
     </>

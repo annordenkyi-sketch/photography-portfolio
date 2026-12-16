@@ -1,0 +1,112 @@
+/* ========================================================================
+   PHOTO ROW (PhotoRow.jsx): a film strip under the Portfolio wall.
+   One track moves with a single transform; each photo box has a fixed
+   shape (aspect-ratio), so nothing shifts while images load. Hover (mouse
+   only): the photo lifts, the others dim (as on the wall). Sizes: --pr-h
+   and --pr-gap (set from SHOWCASE.row).
+   ======================================================================== */
+.pr {
+  position: relative;
+  margin: clamp(1.5rem, 3vw, 2.5rem) 0 0;
+}
+.pr-viewport {
+  position: relative;
+  overflow: clip;            /* can't be scrolled by focus; the track moves instead */
+  contain: layout paint;     /* its long track never makes the rest of the page re-layout */
+  padding: 10px 0;           /* room for the hover lift */
+  touch-action: pan-y;       /* sideways swipes move the row, the page still scrolls */
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: grab;
+}
+.pr-viewport[data-dragging] { cursor: grabbing; }
+.pr-track {
+  display: flex;
+  gap: var(--pr-gap, 14px);
+  width: max-content;
+  padding-right: var(--pr-gap, 14px); /* one gap after the last photo, so the loop joins evenly */
+  will-change: transform;
+}
+.pr-item {
+  position: relative;
+  flex: none;
+  height: var(--pr-h, 280px);
+  padding: 0;
+  border: 0;
+  border-radius: 4px;        /* same as the wall tiles */
+  overflow: hidden;
+  background: var(--color-surface-soft);
+  cursor: pointer;
+}
+.pr-viewport[data-dragging] .pr-item { cursor: grabbing; }
+.pr-item img {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+/* Tiny blurred preview under the photo until it has loaded and revealed. */
+.pr-blur {
+  position: absolute;
+  inset: -8%;
+  background-position: center;
+  background-size: cover;
+  filter: blur(12px);
+  pointer-events: none;
+}
+.pr-item.is-loaded:not(.is-revealing) .pr-blur { display: none; }
+/* Before the first reveal: photos wait clipped (the reveal uncovers them). */
+.pr.is-pending .pr-item img { clip-path: inset(100% 0 0 0); }
+.pr-item:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 3px;
+}
+
+/* Hover: lift + slight zoom, the others dim (mouse / trackpad only).
+   !important: exceptions to the site-wide button transition limits in
+   index.css (transform and opacity only). */
+@media (hover: hover) and (pointer: fine) {
+  .pr .pr-item {
+    transition-property: transform, opacity !important;
+    transition-duration: 400ms !important;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+  }
+  .pr-viewport:not([data-dragging]) .pr-track:has(.pr-item:hover) .pr-item:not(:hover) { opacity: 0.6; }
+  .pr-viewport:not([data-dragging]) .pr-item:hover { transform: translate3d(0, -6px, 0) scale(1.03); z-index: 2; }
+}
+
+/* Prev / pause / next */
+.pr-controls {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin: 0.75rem auto 0;
+  padding: 0 var(--xoon-gutter, 1.25rem);
+  max-width: 1200px;
+}
+.pr-ctrl {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-text);
+  cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) {
+  .pr-ctrl:hover { border-color: var(--color-accent-line); background: var(--color-accent-soft); }
+}
+.pr-ctrl:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.pr-ctrl[aria-pressed="true"] { border-color: var(--color-accent-line); color: var(--color-accent-text); }
+
+@media (prefers-reduced-motion: reduce) {
+  .pr .pr-item { transition: none !important; }
+  .pr-item:hover { transform: none !important; }
+}

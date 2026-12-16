@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import AdminModal from './AdminModal.jsx'
+import Button from '../ui/Button.jsx'
 
 // A styled "Are you sure?" dialog for destructive actions, replacing the
 // browser's grey confirm() box.
@@ -28,16 +29,15 @@ export default function useConfirm() {
         <h2 id="confirm-title" className="admin-confirm-title">{request.title}</h2>
         {request.message && <p id="confirm-message" className="admin-confirm-message">{request.message}</p>}
         <div className="admin-modal-actions">
-          <button type="button" className="btn btn-secondary" onClick={() => finish(false)} autoFocus>
+          <Button variant="secondary" onClick={() => finish(false)} autoFocus>
             {request.cancelLabel || 'Cancel'}
-          </button>
-          <button
-            type="button"
-            className={`btn ${request.danger ? 'btn-danger' : 'btn-primary'}`}
+          </Button>
+          <Button
+            tone={request.danger ? 'danger' : undefined}
             onClick={() => finish(true)}
           >
             {request.confirmLabel || 'Confirm'}
-          </button>
+          </Button>
         </div>
       </div>
     </AdminModal>

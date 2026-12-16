@@ -4,6 +4,7 @@ import { hasCustomCredentials, isAuthenticated, login } from '../../services/aut
 import { DEMO_ADMIN } from '../../data/adminAccount.js'
 import * as studioProfile from '../../services/studioProfileService.js'
 import { LOGIN_IMAGE } from '../../data/adminImagery.js'
+import Button from '../../components/ui/Button.jsx'
 
 // Where to go after logging in: the admin page the visitor was trying to
 // open (passed by ProtectedRoute), otherwise the Dashboard.
@@ -124,9 +125,9 @@ export default function AdminLogin() {
               </p>
             )}
 
-            <button type="submit" className="btn btn-primary admin-submit">
+            <Button className="admin-submit" type="submit">
               Log in
-            </button>
+            </Button>
           </form>
 
           {showDemoHint && (
@@ -135,9 +136,9 @@ export default function AdminLogin() {
                 <span className="admin-login-demo-label">Demo login</span>
                 {' '}{DEMO_ADMIN.email} · {DEMO_ADMIN.password}
               </p>
-              <button type="button" className="admin-login-demo-fill" onClick={fillDemoLogin}>
+              <Button skin="admin-login-demo-fill" variant="link" onClick={fillDemoLogin}>
                 Fill in demo login
-              </button>
+              </Button>
             </div>
           )}
         </div>

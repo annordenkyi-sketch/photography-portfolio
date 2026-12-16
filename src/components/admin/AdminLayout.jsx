@@ -11,6 +11,7 @@ import { useDemoData, STORAGE_ERROR_EVENT } from '../../services/demoStorage.js'
 import ThemeToggle from '../ThemeToggle.jsx'
 import SiteFooter from '../SiteFooter.jsx'
 import * as demoTour from '../../services/demoTour.js'
+import Button from '../ui/Button.jsx'
 
 /* --- Grouped navigation ------------------------------------------------- */
 const NAV_SECTIONS = [
@@ -287,7 +288,7 @@ export default function AdminLayout() {
                 Your browser&rsquo;s storage is full, so the last change wasn&rsquo;t saved.
                 Delete a few uploaded photos, or reset the demo data in Settings.
               </p>
-              <button type="button" className="btn btn-secondary" onClick={() => setStorageFull(false)}>Dismiss</button>
+              <Button variant="secondary" onClick={() => setStorageFull(false)}>Dismiss</Button>
             </div>
           )}
           <Outlet />

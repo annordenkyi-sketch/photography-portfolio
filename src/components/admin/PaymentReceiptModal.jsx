@@ -4,6 +4,7 @@ import useDialogFocus from './useDialogFocus.js'
 import * as paymentsService from '../../services/paymentsService.js'
 import * as studioProfile from '../../services/studioProfileService.js'
 import { formatCedis, METHOD_LABEL, fromIsoDate } from '../../utils/adminFormat.js'
+import Button from '../ui/Button.jsx'
 
 // Payment timestamps are full ISO times; shoot dates are 'YYYY-MM-DD'.
 function formatDate(iso) {
@@ -133,8 +134,8 @@ export default function PaymentReceiptModal({ payment, booking, onClose, contain
         </div>
 
         <div className="receipt-actions">
-          <button type="button" className="btn btn-secondary" onClick={onClose}>Close</button>
-          <button type="button" className="btn btn-primary" onClick={handlePrint}>Print receipt</button>
+          <Button variant="secondary" onClick={onClose}>Close</Button>
+          <Button onClick={handlePrint}>Print receipt</Button>
         </div>
       </div>
     </div>,

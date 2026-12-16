@@ -9,6 +9,7 @@ import { useDemoVersion } from '../../services/demoStorage.js'
 import useToast from '../../components/admin/useToast.jsx'
 import useConfirm from '../../components/admin/useConfirm.jsx'
 import * as demoTour from '../../services/demoTour.js'
+import Button from '../../components/ui/Button.jsx'
 
 // Sunday that starts the week containing `date` (the week view starts on Sunday).
 function weekStartOf(date) {
@@ -140,14 +141,14 @@ export default function AdminCalendar() {
           <p>Slot availability across the studio's working days.</p>
         </div>
         <div className="admin-calendar-controls">
-          <button type="button" className="btn btn-secondary" onClick={goToday}>Today</button>
+          <Button variant="secondary" onClick={goToday}>Today</Button>
           <div className="admin-view-toggle" role="group" aria-label="Calendar view">
             <button type="button" className={view === 'month' ? 'is-active' : ''} aria-pressed={view === 'month'} onClick={() => setView('month')}>Month</button>
             <button type="button" className={view === 'week' ? 'is-active' : ''} aria-pressed={view === 'week'} onClick={() => setView('week')}>Week</button>
           </div>
-          <button type="button" className="btn btn-secondary" onClick={() => setShowSettings(true)}>
+          <Button variant="secondary" onClick={() => setShowSettings(true)}>
             Slot settings
-          </button>
+          </Button>
         </div>
       </header>
 
@@ -170,11 +171,11 @@ export default function AdminCalendar() {
           ) : (
             <div className="week-view-wrap">
               <div className="week-view-nav">
-                <button type="button" className="admin-pagination-btn" onClick={() => changeWeek(-1)}>← Prev week</button>
+                <Button skin="admin-pagination-btn" variant="secondary" back onClick={() => changeWeek(-1)}>Prev week</Button>
                 <span className="admin-pagination-info">
                   Week of {new Date(weekStart).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
                 </span>
-                <button type="button" className="admin-pagination-btn" onClick={() => changeWeek(1)}>Next week →</button>
+                <Button skin="admin-pagination-btn" variant="secondary" onClick={() => changeWeek(1)}>Next week</Button>
               </div>
               <WeekCalendar weekStart={weekStart} onCellClick={handleWeekCellClick} />
             </div>
@@ -204,23 +205,21 @@ export default function AdminCalendar() {
 
           {!selectedIsPast && <div className="admin-day-panel-actions">
             {slotsService.isDayBlocked(selectedDate) ? (
-              <button type="button" className="btn btn-secondary" onClick={handleUnblockDay}>
+              <Button variant="secondary" onClick={handleUnblockDay}>
                 Unblock day
-              </button>
+              </Button>
             ) : (
-              <button type="button" className="btn btn-secondary" onClick={handleBlockDay}>
+              <Button variant="secondary" onClick={handleBlockDay}>
                 Block whole day
-              </button>
+              </Button>
             )}
             {dayAvail.kind !== 'offday' && dayAvail.kind !== 'blocked' && (
-              <button
-                type="button"
-                className="btn btn-primary"
+              <Button
                 onClick={() => setAddDefaultDate(selectedDate)}
                 disabled={dayAvail.available === 0}
               >
                 + Add booking
-              </button>
+              </Button>
             )}
           </div>}
 
@@ -246,17 +245,17 @@ export default function AdminCalendar() {
                     </div>
                     <div className="admin-slot-actions">
                       {booking ? (
-                        <button type="button" className="admin-slot-link" onClick={() => setSelectedBookingId(booking.id)}>
+                        <Button skin="admin-slot-link" variant="link" onClick={() => setSelectedBookingId(booking.id)}>
                           Open
-                        </button>
+                        </Button>
                       ) : selectedIsPast ? null : status === 'available' ? (
-                        <button type="button" className="admin-slot-link" onClick={() => handleToggleSlot(slot.id, status)}>
+                        <Button skin="admin-slot-link" variant="link" onClick={() => handleToggleSlot(slot.id, status)}>
                           Block slot
-                        </button>
+                        </Button>
                       ) : status === 'blocked' ? (
-                        <button type="button" className="admin-slot-link" onClick={() => handleToggleSlot(slot.id, status)}>
+                        <Button skin="admin-slot-link" variant="link" onClick={() => handleToggleSlot(slot.id, status)}>
                           Unblock
-                        </button>
+                        </Button>
                       ) : null}
                     </div>
                   </li>

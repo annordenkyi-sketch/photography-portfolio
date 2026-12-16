@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import NotificationItem from './NotificationItem.jsx'
+import Button from '../ui/Button.jsx'
 
 export default function NotificationBellDropdown({
   notifications,
@@ -29,14 +30,12 @@ export default function NotificationBellDropdown({
     <div className="notification-dropdown" ref={ref} role="dialog" aria-label="Notifications">
       <header className="notification-dropdown-head">
         <h3>Notifications</h3>
-        <button
-          type="button"
-          className="notification-mark-all"
+        <Button skin="notification-mark-all" variant="link"
           onClick={onMarkAllRead}
           disabled={unreadCount === 0}
         >
           Mark all as read
-        </button>
+        </Button>
       </header>
 
       {latest.length === 0 ? (

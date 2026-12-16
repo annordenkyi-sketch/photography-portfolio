@@ -6830,7 +6830,6 @@ button.dash-payment-row { background: transparent; border: 0; border-bottom: 1px
   transform: scaleX(0);
   transform-origin: left center;
 }
-.pk-book-arrow { display: inline-block; }
 .pk-book:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
 
 /* Custom-quote line (closes the page before the footer) */
@@ -7966,7 +7965,6 @@ a.ct-pill:focus-visible { outline: 2px solid var(--accent-amber-strong); outline
   text-underline-offset: 6px;
 }
 .ct-pkg-link:focus-visible { outline: 2px solid var(--accent-amber-strong); outline-offset: 3px; border-radius: 2px; }
-.ct-pkg-link span { display: inline-block; transition: transform 180ms var(--ct-ease); }
 
 /* Hover lift (the site forces colour-only transitions on links and
    buttons, so these need !important) */
@@ -7989,7 +7987,6 @@ a.ct-pill,
     box-shadow: 0 18px 34px -20px color-mix(in srgb, var(--color-accent) 60%, transparent);
   }
   .ct-pkg-link:hover { color: var(--accent-amber-strong); }
-  .ct-pkg-link:hover span { transform: translateX(4px); }
 }
 a.ct-pill:active,
 .ct-btn:active:not(:disabled) { transform: scale(0.98); }
@@ -8026,9 +8023,7 @@ a.ct-pill:active,
   a.ct-pill:hover,
   .ct-btn:hover:not(:disabled),
   a.ct-pill:active,
-  .ct-btn:active:not(:disabled),
-  .ct-pkg-link:hover span { transform: none; }
-  .ct-pkg-link span { transition: none; }
+  .ct-btn:active:not(:disabled) { transform: none; }
   .xoon-nav--over::before { transition: opacity 120ms linear; }
 }
 
@@ -8329,7 +8324,6 @@ html[data-page-transition]::view-transition-new(root) {
 .pk-card::after { transition: opacity 400ms var(--pk-ease); }
 .pk-photo img { transition: transform 700ms var(--pk-ease); }
 .pk-book::before { transition: transform 380ms var(--pk-ease); }
-.pk-book-arrow { transition: transform 380ms var(--pk-ease); }
 .pk-book {
   transition-property: transform, color !important;
   transition-duration: 160ms !important;
@@ -8341,7 +8335,6 @@ html[data-page-transition]::view-transition-new(root) {
   .pk-card:hover .pk-photo img { transform: scale(1.04); }
   .pk-card:hover .pk-book::before { transform: scaleX(1); }
   .pk-card:hover .pk-book { color: var(--xoon-amber-ink); }
-  .pk-card:hover .pk-book-arrow { transform: translateX(4px); }
 }
 .pk-card:focus-within { transform: translateY(-4px); }
 .pk-card:focus-within::after { opacity: 1; }
@@ -8428,7 +8421,6 @@ html[data-page-transition]::view-transition-new(root) {
   .pk-card:focus-within,
   .pk-card:active,
   .pk-card:hover .pk-photo img,
-  .pk-card:hover .pk-book-arrow,
   .pk-book:active,
   .bk-press:active:not(:disabled) { transform: none !important; }
   .bk-submit.is-sending .bk-submit-bar { animation: none !important; width: 100%; transform: none; opacity: 0.4; }
@@ -8711,6 +8703,13 @@ html:has(.xoon-shell) { -webkit-tap-highlight-color: transparent; }
   font-family: var(--xoon-font);
 }
 .si-content { position: absolute; inset: 0; }
+/* Room for the photo row under the wall, kept from the start: the row
+   (components/showcase/PhotoRow.jsx) mounts after the intro, without moving
+   anything below it. Same sizes as SHOWCASE.row / PhotoRow.css. */
+.pr-slot { min-height: calc(clamp(1.5rem, 3vw, 2.5rem) + 280px + 20px + 0.75rem + 44px); }
+@media (max-width: 760px) {
+  .pr-slot { min-height: calc(clamp(1.5rem, 3vw, 2.5rem) + 200px + 20px + 0.75rem + 44px); }
+}
 .si-eyebrow {
   position: absolute;
   top: clamp(1.4rem, 4vw, 2.4rem);
@@ -8777,6 +8776,17 @@ html:has(.xoon-shell) { -webkit-tap-highlight-color: transparent; }
   transition-duration: 300ms !important;
 }
 .si-skip.is-shown { opacity: 1; pointer-events: auto; }
+/* The skip button is a shared <Button /> (components/ui/Button.jsx): its
+   base rule in Button.css (.ui-btn.ui-btn: position: relative and a
+   colour/transform-only transition) must not override the corner placement
+   above or the fade-in. Higher specificity keeps both, and z-index keeps it
+   above the intro's own content. */
+.ui-btn.ui-btn.si-skip {
+  position: absolute;
+  z-index: 2;
+  transition-property: opacity, background-color !important;
+  transition-duration: 300ms !important;
+}
 .si-skip:focus-visible { outline: 2px solid var(--on-photo); outline-offset: 3px; }
 @media (hover: hover) and (pointer: fine) {
   .si-skip:hover { background: var(--on-photo-fill); }
@@ -8861,6 +8871,10 @@ html:has(.xoon-shell) { -webkit-tap-highlight-color: transparent; }
 /* Once the photo has faded in, the preview is switched off (a blur filter
    on every tile would cost frames while dragging). */
 .dc-frame.is-loaded .dc-blur { display: none; }
+/* First-screen clip reveal (DragCanvas + clipReveal.js): the preview stays
+   under the photo while it is uncovered; the photo itself doesn't fade. */
+.dc-frame.is-revealing .dc-blur { display: block; }
+.dc-frame.is-revealing img { opacity: 1; transition: none; }
 .dc-frame img { position: relative; z-index: 1; }
 .dc-frame .dc-fallback { z-index: 2; }
 /* Photo failed: a quiet tile with its title instead of a hole */
@@ -8914,6 +8928,7 @@ html:has(.xoon-shell) { -webkit-tap-highlight-color: transparent; }
 @media (prefers-reduced-motion: reduce) {
   .pf-letters.is-waiting .pf-letter { transform: none; }
   .si-skip,
+  .ui-btn.ui-btn.si-skip,
   .dc-tile,
   .dc-tile::before,
   .dc-frame,

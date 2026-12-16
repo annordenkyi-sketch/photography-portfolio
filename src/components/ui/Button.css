@@ -1,0 +1,138 @@
+/* ========================================================================
+   BUTTON (Button.jsx): arrow reveal on every button.
+   The look (colours, shape, type) comes from each area's existing style
+   class; this file only adds the label / arrow layout and the motion.
+   Tuning:
+     --ui-btn-ms     reveal duration
+     --ui-btn-ease   reveal curve (strong ease-out)
+     --ui-btn-gap    space between label and arrow
+   Only transform and opacity animate (no width change): the arrow's room
+   is always reserved, so the button never changes size.
+   `.ui-btn.ui-btn` (doubled class) and !important: these are exceptions to
+   the site-wide motion limits at the end of index.css.
+   ======================================================================== */
+:root {
+  --ui-btn-ms: 350ms;
+  --ui-btn-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --ui-btn-gap: 0.55em;
+}
+
+.ui-btn.ui-btn {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  min-height: 44px;
+  transition-property: color, background-color, border-color, outline-color, box-shadow, transform !important;
+  transition-duration: 160ms !important;
+  transition-timing-function: var(--ui-btn-ease) !important;
+}
+.ui-btn__label {
+  display: inline-block;
+  transition: transform var(--ui-btn-ms) var(--ui-btn-ease);
+}
+.ui-btn__icon {
+  display: inline-grid;
+  place-items: center;
+  width: 1em;
+  flex: none;
+  margin-left: var(--ui-btn-gap);
+  line-height: 1;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; /* a clean line arrow in every font */
+  font-weight: 400;
+  letter-spacing: 0;
+  opacity: 0;
+  transform: translateX(-0.55em);
+  transition: opacity var(--ui-btn-ms) var(--ui-btn-ease), transform var(--ui-btn-ms) var(--ui-btn-ease);
+}
+.ui-btn--back .ui-btn__icon { margin-left: 0; margin-right: var(--ui-btn-gap); transform: translateX(0.55em); }
+
+/* At rest the label sits centred (half the arrow's room on each side);
+   on reveal it slides toward the free side and the arrow comes in. */
+.ui-btn:not(.ui-btn--link) .ui-btn__label { transform: translateX(calc((1em + var(--ui-btn-gap)) / 2)); }
+.ui-btn--back:not(.ui-btn--link) .ui-btn__label { transform: translateX(calc((1em + var(--ui-btn-gap)) / -2)); }
+
+/* Reveal: hover (pointer devices), keyboard focus, and the Packages card
+   being hovered (its whole card is the target). */
+@media (hover: hover) and (pointer: fine) {
+  .ui-btn:hover:not(:disabled):not([aria-disabled="true"]) .ui-btn__label,
+  .pk-card:hover .ui-btn:not(:disabled) .ui-btn__label { transform: none; }
+  .ui-btn--link:hover:not(:disabled) .ui-btn__label { transform: translateX(-0.2em); }
+  .ui-btn--back.ui-btn--link:hover:not(:disabled) .ui-btn__label { transform: translateX(0.2em); }
+  .ui-btn:hover:not(:disabled):not([aria-disabled="true"]) .ui-btn__icon,
+  .pk-card:hover .ui-btn:not(:disabled) .ui-btn__icon { opacity: 1; transform: none; }
+}
+.ui-btn:focus-visible:not(:disabled) .ui-btn__label { transform: none; }
+.ui-btn--link:focus-visible .ui-btn__label { transform: translateX(-0.2em); }
+.ui-btn:focus-visible:not(:disabled) .ui-btn__icon { opacity: 1; transform: none; }
+
+/* Optional fill sweep behind the label (outline buttons). */
+.ui-btn--secondary.btn-secondary,
+.ui-btn--secondary.bkx-secondary { overflow: hidden; }
+.ui-btn--secondary.btn-secondary::before,
+.ui-btn--secondary.bkx-secondary::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform var(--ui-btn-ms) var(--ui-btn-ease);
+}
+@media (hover: hover) and (pointer: fine) {
+  .ui-btn--secondary.btn-secondary:hover:not(:disabled)::before,
+  .ui-btn--secondary.bkx-secondary:hover:not(:disabled)::before { transform: scaleX(1); }
+}
+.ui-btn--secondary.btn-secondary:focus-visible::before,
+.ui-btn--secondary.bkx-secondary:focus-visible::before { transform: scaleX(1); }
+
+/* Touch screens: the arrow is always there; a quick press feedback. */
+@media (hover: none) {
+  .ui-btn .ui-btn__label { transform: none !important; }
+  .ui-btn .ui-btn__icon { opacity: 1; transform: none; }
+  .ui-btn.ui-btn:active:not(:disabled) { transform: scale(0.97) !important; }
+}
+
+/* Loading: a spinner where the arrow is; clicks are ignored (Button.jsx). */
+.ui-btn.is-loading { cursor: progress; }
+.ui-btn.is-loading .ui-btn__label { transform: none; }
+.ui-btn.is-loading .ui-btn__icon { opacity: 1; transform: none; }
+.ui-btn__spinner {
+  width: 0.9em;
+  height: 0.9em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: ui-btn-spin 700ms linear infinite !important; /* a functional "working" sign: kept */
+}
+@keyframes ui-btn-spin { to { transform: rotate(360deg); } }
+
+/* Disabled: no reveal, dimmed. */
+.ui-btn:disabled:not(.is-loading) { opacity: 0.5; cursor: not-allowed; }
+.ui-btn:disabled:not(.is-loading) .ui-btn__icon { opacity: 0 !important; }
+
+/* Visible focus ring (each look may set its own; this is the fallback). */
+:where(.ui-btn):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+
+/* Admin text action (fallback look for variant="link" in the admin). */
+.ui-btn-adminlink {
+  padding: 0 0.25rem;
+  border: 0;
+  background: transparent;
+  color: var(--admin-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Reduced motion: no slide; the arrow simply appears. */
+@media (prefers-reduced-motion: reduce) {
+  .ui-btn__label,
+  .ui-btn__icon,
+  .ui-btn::before { transition: none !important; }
+  .ui-btn.ui-btn:active { transform: none !important; }
+  .ui-btn__spinner { animation-duration: 1400ms !important; }
+}

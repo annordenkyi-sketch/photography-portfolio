@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
+import { prefetchPortfolio } from '../prefetchPortfolio.js'
 import { useStudioProfile } from '../hooks/useStudioProfile.js'
 import ThemeToggle from './ThemeToggle.jsx'
 
@@ -97,7 +98,7 @@ export default function PublicNav({ band = false, overHero = false, heroRef = nu
       </button>
       <ul id="xoon-nav-links" className={`xoon-nav-links${menuOpen ? ' is-open' : ''}`}>
         <li><NavLink to="/home" end className={navClass} onClick={close}>Home</NavLink></li>
-        <li><NavLink to="/portfolio" className={navClass} onClick={close}>Portfolio</NavLink></li>
+        <li><NavLink to="/portfolio" className={navClass} onClick={close} onPointerEnter={prefetchPortfolio} onFocus={prefetchPortfolio}>Portfolio</NavLink></li>
         <li><NavLink to="/packages" className={navClass} onClick={close}>Packages</NavLink></li>
         <li><NavLink to="/contact" className={navClass} onClick={close}>Contact</NavLink></li>
       </ul>

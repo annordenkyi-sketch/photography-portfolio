@@ -13,9 +13,10 @@ export const SHOWCASE = {
   // time in a page load (any category), the `short` version after that;
   // never on filter switches. Add ?intro=1 to force the full one.
   intro: {
-    preloadCount: 10,     // photos fetched while the counter runs
-    minCountMs: 900,      // counter phase lasts at least this long
-    minTotalMs: 2500,     // the whole intro lasts at least this long, even with cached photos
+    // The intro waits only for the photos the wall shows first (up to 6)
+    // and flashes the first few of them (same files as the wall).
+    minTotalMs: 1800,     // MINIMUM: the page starts to show no sooner than this after the intro screen appears (then the curtain lifts). Was 2500 for the whole intro.
+    minCountMs: 300,      // the counter phase lasts at least this long
     flashCount: 4,        // photos flashed in masked frames
     flashStepMs: 170,     // gap between flashes
     flashRevealMs: 420,   // each frame's clip-path reveal
@@ -24,8 +25,9 @@ export const SHOWCASE = {
     letterStepMs: 40,     // heading letters slide up this far apart
     tilesAfterLiftMs: 250,// photos start appearing this long into the lift
     skipAfterMs: 1000,    // "Skip" shows after this
-    maxWaitMs: 1500,      // longest the progress line waits for the flash photos (then it carries on)
-    timeoutMs: 6000,      // hard limit from the moment it appears: it always finishes
+    maxWaitMs: 2500,      // longest the intro waits for those photos (from appearing), then it carries on
+    maxWaitFromLoadMs: 3000, // HARD LIMIT on a fresh page load: it stops waiting 3 s after the page started loading (flash + curtain then end by about 4 s)
+    timeoutMs: 4000,      // hard limit from the moment it appears: it always finishes
     reducedCountMs: 650,  // prefers-reduced-motion: the counter runs this long…
     reducedFadeMs: 350,   // …then a short fade (about 1.2s in all)
 
@@ -33,7 +35,7 @@ export const SHOWCASE = {
     // (about 1.2s). Any setting above can be overridden here.
     short: {
       minCountMs: 150,
-      minTotalMs: 950,
+      minTotalMs: 500,
       flashCount: 2,
       flashStepMs: 100,
       flashRevealMs: 260,
@@ -73,6 +75,36 @@ export const SHOWCASE = {
     idleLoadMs: 120,      // off-screen photos start loading this long after the visible ones
     entranceStepMs: 45,   // first appearance: tiles come in this far apart
     fadeInMs: 400,        // each photo fades in over its placeholder when loaded
+  },
+
+  // ---- Photo row under the wall (components/showcase/PhotoRow.jsx) -------
+  row: {
+    autoDrift: true,      // false = the row only moves when dragged or with the arrows
+    driftPxPerSec: 24,    // drift speed (px per second); higher = faster
+    heightDesktop: 280,   // row height (px)
+    heightPhone: 200,     // … on screens up to phoneMaxWidth
+    phoneMaxWidth: 760,
+    gap: 14,              // space between photos (px)
+    minFillScreens: 1.5,  // a short category repeats until the row is this many screens wide
+    friction: 0.94,       // glide kept per frame after a drag (higher = longer glide)
+    maxSpeed: 60,         // cap on the throw speed (px per frame)
+    tapSlop: 6,           // a press that moves less than this (px) is a tap (opens the photo)
+    arrowStep: 0.7,       // the arrow buttons move the row by this share of its width
+    arrowMs: 650,         // … over this long
+    touchResumeMs: 1800,  // after a touch, the drift waits this long before it starts again
+  },
+
+  // ---- Clip reveal (photo row, first screen of the wall, Portfolio headings)
+  // Each photo is uncovered from the bottom while it settles from a slight
+  // zoom; it starts once its image has loaded and plays once per visit.
+  reveal: {
+    durationMs: 900,
+    ease: 'cubic-bezier(0.16, 1, 0.3, 1)', // strong ease-out (≈ power3.out)
+    staggerMs: 80,        // gap between neighbours
+    maxSteps: 12,         // never wait more than this many steps
+    startScale: 1.15,     // photos start this much zoomed in
+    lineStaggerMs: 120,   // headings: gap between lines
+    fadeMs: 350,          // reduced motion: a plain fade instead
   },
 }
 

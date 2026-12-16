@@ -10,6 +10,8 @@ import { formatCedis, depositFor, DEPOSIT_PERCENT } from '../data/packages.js'
 import DepositReview from './booking/DepositReview.jsx'
 import MockCheckout from './booking/MockCheckout.jsx'
 import BookingSuccess from './booking/BookingSuccess.jsx'
+import Button from './ui/Button.jsx'
+import { ButtonArea } from './ui/buttonArea.js'
 
 // Booking dialog opened from the Packages page (native <dialog>).
 //
@@ -415,6 +417,7 @@ export default function BookingModal({ pkg, onClose, origin = null, photo = null
       onClick={handleBackdropClick}
       aria-labelledby="bk2-title"
     >
+      <ButtonArea.Provider value="booking">
       <div className="bk2-shell" ref={scrollRef}>
         <header className="bk2-head bk-in" style={{ '--i': 0 }}>
           <div>
@@ -548,9 +551,9 @@ export default function BookingModal({ pkg, onClose, origin = null, photo = null
                       <div className="bk2-full bk-slot" style={{ '--i': 0 }} role="status">
                         <p><strong>Fully booked</strong> — no free times on this date.</p>
                         {nextFree ? (
-                          <button type="button" className="bk2-next bk-press" onClick={() => pickDate(nextFree)}>
-                            Next available: {shortDate(nextFree)} <span aria-hidden="true">→</span>
-                          </button>
+                          <Button skin="bk2-next bk-press" onClick={() => pickDate(nextFree)}>
+                            Next available: {shortDate(nextFree)}
+                          </Button>
                         ) : (
                           <p className="bk2-help">No free dates in the next few months — send a request with your notes.</p>
                         )}
@@ -624,15 +627,16 @@ export default function BookingModal({ pkg, onClose, origin = null, photo = null
                   <div><dt>Deposit ({DEPOSIT_PERCENT}%)</dt><dd>{formatCedis(deposit)}</dd></div>
                 )}
               </dl>
-              <button type="submit" form="bk2-form" className="bk2-confirm bk-press bk-submit">
+              <Button type="submit" form="bk2-form" className="bk-submit">
                 <span>Continue</span>
                 <span className="bk-submit-bar" aria-hidden="true" />
-              </button>
+              </Button>
             </footer>
           </>
         )}
         </Fragment>
       </div>
+      </ButtonArea.Provider>
     </dialog>
   )
 }

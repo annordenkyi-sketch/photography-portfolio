@@ -8,6 +8,7 @@ import useToast from '../../components/admin/useToast.jsx'
 import useConfirm from '../../components/admin/useConfirm.jsx'
 import { formatRelativeTime } from '../../utils/formatRelativeTime.js'
 import * as demoTour from '../../services/demoTour.js'
+import Button from '../../components/ui/Button.jsx'
 
 export default function AdminPortfolio() {
   const location = useLocation()
@@ -276,9 +277,9 @@ function PortfolioManager() {
           className="portfolio-file-input"
           aria-label="Upload photos"
         />
-        <button type="button" className="btn btn-primary" onClick={() => fileInputRef.current?.click()}>
+        <Button onClick={() => fileInputRef.current?.click()}>
           Upload photos
-        </button>
+        </Button>
         <input
           ref={replaceInputRef}
           type="file"
@@ -323,7 +324,7 @@ function PortfolioManager() {
           )
         })}
         {!showAddCat ? (
-          <button type="button" className="portfolio-tab portfolio-tab--add" onClick={() => setShowAddCat(true)}>+ Add category</button>
+          <Button skin="portfolio-tab portfolio-tab--add" variant="link" onClick={() => setShowAddCat(true)}>+ Add category</Button>
         ) : (
           <form className="portfolio-cat-form" onSubmit={handleAddCategory}>
             <input
@@ -333,7 +334,7 @@ function PortfolioManager() {
               placeholder="Category name"
               aria-label="New category name"
             />
-            <button type="submit" className="portfolio-cat-form-add">Add</button>
+            <Button skin="portfolio-cat-form-add" variant="link" type="submit">Add</Button>
             <button type="button" className="portfolio-cat-form-cancel" onClick={() => { setShowAddCat(false); setNewCat('') }}>×</button>
           </form>
         )}
@@ -377,14 +378,14 @@ function PortfolioManager() {
                   </div>
                   {p.caption && <p className="portfolio-card-caption">{p.caption}</p>}
                   <div className="portfolio-card-actions">
-                    <button type="button" className="portfolio-card-link" onClick={() => setEditingId(p.id)}>Edit</button>
-                    <button type="button" className="portfolio-card-link" onClick={() => startReplace(p.id)} disabled={busyId === p.id}>
+                    <Button skin="portfolio-card-link" variant="link" onClick={() => setEditingId(p.id)}>Edit</Button>
+                    <Button skin="portfolio-card-link" variant="link" onClick={() => startReplace(p.id)} disabled={busyId === p.id}>
                       {busyId === p.id ? 'Replacing…' : 'Replace'}
-                    </button>
-                    <button type="button" className="portfolio-card-link" onClick={() => handleToggleHidden(p.id)}>
+                    </Button>
+                    <Button skin="portfolio-card-link" variant="link" onClick={() => handleToggleHidden(p.id)}>
                       {p.hidden ? 'Show' : 'Hide'}
-                    </button>
-                    <button type="button" className="portfolio-card-link portfolio-card-link--danger" onClick={() => handleDelete(p)}>Delete</button>
+                    </Button>
+                    <Button skin="portfolio-card-link portfolio-card-link--danger" variant="link" onClick={() => handleDelete(p)}>Delete</Button>
                   </div>
                   <div className="portfolio-card-move" role="group" aria-label={`Order of ${p.title || 'this photo'}`}>
                     <button type="button" onClick={() => movePhoto(p.id, -1)} disabled={index === 0} aria-label="Move earlier" title="Move earlier">←</button>
@@ -431,8 +432,8 @@ function PhotoEditForm({ photo, categories, onSave, onCancel }) {
         </select>
       </label>
       <div className="portfolio-edit-actions">
-        <button type="button" className="btn btn-secondary portfolio-edit-cancel" onClick={onCancel}>Cancel</button>
-        <button type="submit" className="btn btn-primary">Save</button>
+        <Button variant="secondary" className="portfolio-edit-cancel" onClick={onCancel}>Cancel</Button>
+        <Button type="submit">Save</Button>
       </div>
     </form>
   )

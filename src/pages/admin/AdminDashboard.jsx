@@ -11,6 +11,7 @@ import BookingDetailModal from '../../components/admin/BookingDetailModal.jsx'
 import PaymentDetailDrawer from '../../components/admin/PaymentDetailDrawer.jsx'
 import useToast from '../../components/admin/useToast.jsx'
 import { formatCedis, METHOD_LABEL, startOfDay, fromIsoDate } from '../../utils/adminFormat.js'
+import Button from '../../components/ui/Button.jsx'
 
 function sameYmd(a, b) {
   return (
@@ -99,9 +100,9 @@ export default function AdminDashboard() {
       <DemoTourCard />
 
       <section className="dash-actions" aria-label="Quick actions">
-        <Link to="/admin/bookings?status=pending" className="btn btn-primary">Review pending bookings</Link>
-        <Link to="/admin/bookings?status=confirmed" className="btn btn-secondary">Record a payment</Link>
-        <Link to="/admin/portfolio" className="btn btn-secondary">Upload photos</Link>
+        <Button to="/admin/bookings?status=pending">Review pending bookings</Button>
+        <Button variant="secondary" to="/admin/bookings?status=confirmed">Record a payment</Button>
+        <Button variant="secondary" to="/admin/portfolio">Upload photos</Button>
       </section>
 
       <section className="dash-upcoming" aria-label="Upcoming shoots">

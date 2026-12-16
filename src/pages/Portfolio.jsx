@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import * as portfolio from '../services/portfolioService.js'
 import {
@@ -8,17 +8,28 @@ import {
   categorySlugOf,
 } from '../data/portfolioCategories.js'
 import { useStudioProfile } from '../hooks/useStudioProfile.js'
-import Lightbox from '../components/Lightbox.jsx'
 import PublicNav from '../components/PublicNav.jsx'
 import SiteFooter from '../components/SiteFooter.jsx'
+import Button from '../components/ui/Button.jsx'
 import ShowcaseIntro from '../components/showcase/ShowcaseIntro.jsx'
 import DragCanvas from '../components/showcase/DragCanvas.jsx'
-import { SHOWCASE, isShowcaseCategory, introPlayedThisLoad, markIntroPlayed, introSettings } from '../data/portfolioShowcase.js'
+import LineReveal from '../components/showcase/LineReveal.jsx'
+
+// Loaded when needed (not part of the first screen): the viewer when a
+// photo is opened (and fetched in the background once the intro is over),
+// the photo row once the intro has finished.
+const loadLightbox = () => import('../components/Lightbox.jsx')
+const Lightbox = lazy(loadLightbox)
+const PhotoRow = lazy(() => import('../components/showcase/PhotoRow.jsx'))
+const whenIdle = (fn) => (window.requestIdleCallback ? window.requestIdleCallback(fn, { timeout: 1500 }) : window.setTimeout(fn, 200))
+import { sized, isResizable } from '../utils/photoUrl.js'
+import { isShowcaseCategory, introPlayedThisLoad, markIntroPlayed, introSettings } from '../data/portfolioShowcase.js'
 
 // /portfolio — editorial layout:
 //   menu over a full-width hero (big see-through category title +
-//   breadcrumb) → sticky category bar → uniform 4:5 photo grid →
-//   "Like what you see?" band → footer.
+//   breadcrumb) → sticky category bar → photo wall → photo row (a film
+//   strip of the same photos, components/showcase/PhotoRow.jsx) →
+//   "Like what you see?" band (its heading reveals line by line) → footer.
 // The hero photo, title and breadcrumb follow the active category.
 // ?category=<slug> links (e.g. /portfolio?category=wedding) stay valid.
 //
@@ -65,20 +76,6 @@ const HERO_PICK = {
   landscape: 'seed_17',
 }
 
-// Unsplash CDN images can be re-sized on request; uploaded photos (blob:
-// URLs) are used as-is.
-function sized(url, w, h) {
-  if (!url || !url.includes('images.unsplash.com')) return url
-  const u = new URL(url)
-  u.searchParams.set('w', String(w))
-  if (h) u.searchParams.set('h', String(h))
-  else u.searchParams.delete('h')
-  u.searchParams.set('fit', 'crop')
-  u.searchParams.set('fm', 'webp')
-  u.searchParams.set('q', '80')
-  return u.toString()
-}
-const isResizable = (url) => Boolean(url && url.includes('images.unsplash.com'))
 
 export default function Portfolio() {
   const profile = useStudioProfile()
@@ -89,9 +86,10 @@ export default function Portfolio() {
   const [lightboxIndex, setLightboxIndex] = useState(null)
 
   // First-visit entrance vs. later browsing.
-  const mountedAt = useRef(performance.now())
+  const mountedAt = useRef(0)
   const [entered, setEntered] = useState(false)
   useEffect(() => {
+    mountedAt.current = performance.now()
     const t = setTimeout(() => setEntered(true), 1200)
     return () => clearTimeout(t)
   }, [])
@@ -126,12 +124,16 @@ export default function Portfolio() {
   // depends on the intro finishing: once the intro is gone (or was never
   // shown) the wall shows.
   const [revealed, setRevealed] = useState(false)
-  const switched = useRef(false)
-  if (activeSlug !== landingSlug) switched.current = true
-  const wallEntrance = introPlaying && !revealed ? 'wait' : (switched.current ? 'fade' : 'stagger')
+  // Once the visitor has changed category, later walls cross-fade in.
+  const [switched, setSwitched] = useState(false)
+  if (activeSlug !== landingSlug && !switched) setSwitched(true)
+  const wallEntrance = introPlaying && !revealed ? 'wait' : (switched || activeSlug !== landingSlug ? 'fade' : 'stagger')
   const wallRef = useRef(null)
+  const rowRef = useRef(null)
+  // The photo row's clip reveal plays once per visit (not after a filter switch).
+  const [rowRevealed, setRowRevealed] = useState(false)
   const titleRef = useRef(null)
-  const [wallZoom, setWallZoom] = useState(null) // { index, zoom } while the viewer is open from the wall
+  const [wallZoom, setWallZoom] = useState(null) // { index, zoom, items, from: 'wall' | 'row' } while the viewer is open from the wall or the row
 
   // Browser tab title follows the category; restored when leaving.
   useEffect(() => {
@@ -143,26 +145,24 @@ export default function Portfolio() {
   }, [activeSlug, activeLabel, studioName])
 
   // Close the viewer when the category changes.
-  useEffect(() => { setLightboxIndex(null); setWallZoom(null) }, [activeSlug])
+  const [viewerSlug, setViewerSlug] = useState(activeSlug)
+  if (viewerSlug !== activeSlug) { setViewerSlug(activeSlug); setLightboxIndex(null); setWallZoom(null) }
 
   useEffect(() => {
     let cancelled = false
     const revokes = []
     async function load() {
-      const items = []
-      for (const p of portfolio.listPublicPhotos()) {
-        const src = await portfolio.resolveFullUrl(p)
-        if (!src) continue
-        if (src.startsWith('blob:')) revokes.push(src)
-        // Uploaded photos can't be resized on request: the wall uses their
-        // stored thumbnail instead of the full original.
-        let thumb = null
-        if (src.startsWith('blob:')) {
-          thumb = await portfolio.resolveThumbUrl(p).catch(() => null)
-          if (thumb && thumb.startsWith('blob:')) revokes.push(thumb)
-        }
-        items.push({ ...p, resolvedSrc: src, resolvedThumb: thumb })
-      }
+      // All photos at once (not one after another). Uploaded photos (kept in
+      // the browser) give only their small thumbnail here, which is what the
+      // wall and the row show; the full-size file is read later, when the
+      // viewer may need it (fullUrls below).
+      const items = (await Promise.all(portfolio.listPublicPhotos().map(async (p) => {
+        if (p.src) return { ...p, resolvedSrc: p.src, resolvedThumb: null }
+        const thumb = await portfolio.resolveThumbUrl(p).catch(() => null)
+        if (!thumb) return null
+        if (thumb.startsWith('blob:')) revokes.push(thumb)
+        return { ...p, resolvedSrc: thumb, resolvedThumb: thumb, upload: true }
+      }))).filter(Boolean)
       if (!cancelled) {
         // Photos whose category matches none of the filters can't be shown
         // under any category: say so in the console.
@@ -179,10 +179,34 @@ export default function Portfolio() {
     }
   }, [])
 
+  // Full-size uploaded photos, read one by one once the intro has finished
+  // (for the viewer); revoked when the page closes.
+  const [fullUrls, setFullUrls] = useState({})
+  useEffect(() => {
+    if (!loaded || introPlaying) return undefined
+    const uploads = allPhotos.filter((p) => p.upload)
+    if (!uploads.length) return undefined
+    let cancelled = false
+    const made = []
+    const idle = window.requestIdleCallback || ((fn) => window.setTimeout(fn, 300))
+    idle(async () => {
+      for (const p of uploads) {
+        if (cancelled) break
+        const url = await portfolio.resolveFullUrl(p).catch(() => null)
+        if (!url) continue
+        made.push(url)
+        if (!cancelled) setFullUrls((m) => ({ ...m, [p.id]: url }))
+      }
+    })
+    return () => { cancelled = true; made.forEach((u) => URL.revokeObjectURL(u)) }
+  }, [loaded, introPlaying, allPhotos])
+  // The viewer's photo: the large size (an upload's full file once read).
+  const fullSrc = (p) => (p.upload ? (fullUrls[p.id] || p.resolvedSrc) : sized(p.resolvedSrc, 2000))
+
   const photos = useMemo(() => {
     if (activeSlug === 'all') return allPhotos
     return allPhotos.filter((p) => categorySlugOf(p.category) === activeSlug)
-  }, [allPhotos, activeSlug, activeLabel])
+  }, [allPhotos, activeSlug])
 
   const heroPhoto = useMemo(() => {
     const pool = activeSlug === 'all' ? allPhotos : photos
@@ -223,7 +247,7 @@ export default function Portfolio() {
   // `swap` is fixed when a layer is created (first photo: settle-zoom;
   // later category switches: quick crossfade), so it never re-animates.
   const [heroLayers, setHeroLayers] = useState({ prev: null, cur: null, swap: false })
-  const heroSrcValue = heroPhoto ? heroPhoto.resolvedSrc : null
+  const heroSrcValue = heroPhoto ? (heroPhoto.upload ? (fullUrls[heroPhoto.id] || heroPhoto.resolvedSrc) : heroPhoto.resolvedSrc) : null
   useEffect(() => {
     if (!heroSrcValue) return
     setHeroLayers((l) => (l.cur === heroSrcValue ? l : { prev: l.cur, cur: heroSrcValue, swap: enteredRef.current }))
@@ -258,12 +282,12 @@ export default function Portfolio() {
 
   const lightboxItems = useMemo(
     () => photos.map((p) => ({
-      src: sized(p.resolvedSrc, 2000),
+      src: p.upload ? (fullUrls[p.id] || p.resolvedSrc) : sized(p.resolvedSrc, 2000),
       alt: photoAlt(p),
       title: p.title,
       category: p.category,
     })),
-    [photos],
+    [photos, fullUrls],
   )
 
   // ---- Showcase helpers ----
@@ -271,20 +295,26 @@ export default function Portfolio() {
   // Wall tiles and the intro use uncropped photos (the tile crops with CSS),
   // so the viewer can zoom from a tile to the full photo seamlessly.
   const wallSrc = (p, w) => (isResizable(p.resolvedSrc) ? sized(p.resolvedSrc, w) : (p.resolvedThumb || p.resolvedSrc))
-  // 480px: the size most wall tiles use, so the intro also fills their cache.
-  // Intro photos: one from each category for the flashes, then the first
-  // photos of the category being landed on (all preloaded while it plays).
+  // The photos the wall shows first on landing (reported by the wall, up to
+  // 6, with the exact files it asked for). The intro waits for these and
+  // flashes the first few, so nothing is downloaded twice.
+  const [firstShots, setFirstShots] = useState(null)
+  // (a small category can show the same photo twice on the first screen:
+  // it flashes once)
   const introImages = useMemo(() => {
-    const picks = []
     const seen = new Set()
-    const add = (p) => { if (p && !seen.has(p.id)) { seen.add(p.id); picks.push(p) } }
-    PORTFOLIO_CATEGORIES.filter((c) => c.slug !== 'all')
-      .forEach((c) => add(allPhotos.find((p) => categorySlugOf(p.category) === c.slug)))
-    photos.slice(0, SHOWCASE.intro.preloadCount).forEach(add)
-    return picks.map((p) => ({ src: wallSrc(p, 480) }))
-    // Fixed at landing: later filter changes don't touch the intro.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allPhotos])
+    return (firstShots || []).filter((x) => x.src && !seen.has(x.src) && seen.add(x.src))
+  }, [firstShots])
+  const introReady = loaded && (firstShots !== null || !showcase || photos.length === 0)
+
+  // After the intro: the photo row mounts (a moment later, when the browser
+  // is idle) and the viewer's code is fetched in the background.
+  const [rowReady, setRowReady] = useState(false)
+  useEffect(() => {
+    if (introPlaying) return undefined
+    const id = whenIdle(() => { setRowReady(true); loadLightbox() })
+    return () => (window.cancelIdleCallback ? window.cancelIdleCallback(id) : window.clearTimeout(id))
+  }, [introPlaying])
 
   // Curtain lifting: heading letters slide up one by one, then the photos.
   function handleReveal() {
@@ -319,20 +349,39 @@ export default function Portfolio() {
   // Tap on the wall: open the viewer zooming out of that tile.
   function openFromWall(photo, zoom) {
     const items = wallPhotos.map((p, i) => ({
-      src: sized(p.resolvedSrc, 2000),
+      src: fullSrc(p),
       alt: p.alt,
       title: p.title,
       category: p.category,
       ratio: wallRef.current?.ratioFor(i) || null,
       placeholder: i === photo ? zoom.src : wallSrc(p, 480),
     }))
-    setWallZoom({ index: photo, zoom, items })
+    setWallZoom({ index: photo, zoom, items, from: 'wall' })
+  }
+
+  // Tap on the photo row: the same viewer, zooming out of that photo.
+  function openFromRow(photo, zoom) {
+    const items = wallPhotos.map((p, i) => ({
+      src: fullSrc(p),
+      alt: p.alt,
+      title: p.title,
+      category: p.category,
+      ratio: rowRef.current?.ratioFor(i) || null,
+      placeholder: i === photo ? zoom.src : wallSrc(p, 480),
+    }))
+    setWallZoom({ index: photo, zoom, items, from: 'row' })
   }
 
   // The hero photo fills the whole hero (cover), cropped around its focal point.
+  // The hero photo is the top of the first screen once the intro lifts:
+  // high priority, and the intro waits for it as well (heroLoaded).
+  const heroLoaded = useRef(false)
   const heroImg = (src, extraClass, priority) => (
     <img
       key={src}
+      ref={priority ? (el) => { if (el && el.complete && el.naturalWidth) heroLoaded.current = true } : undefined}
+      onLoad={priority ? () => { heroLoaded.current = true } : undefined}
+      onError={priority ? () => { heroLoaded.current = true } : undefined}
       className={`pf-hero-img${extraClass ? ` ${extraClass}` : ''}`}
       style={{ objectPosition: HERO_FOCUS[activeSlug] || '50% 40%' }}
       src={sized(src, 1920)}
@@ -451,18 +500,18 @@ export default function Portfolio() {
         {!loaded ? null : photos.length === 0 ? (
           <div className="pf-empty" role="status">
             <p>No photos in this category yet.</p>
-            <Link to="/portfolio" className="xoon-text-link">See all work →</Link>
+            <Button to="/portfolio" variant="link">See all work</Button>
           </div>
         ) : showcase ? (
           // Showcase: draggable endless wall (keyboard: arrows + Enter).
           <section className="sc-wall" aria-label={`${heroTitle} photos`}>
             <DragCanvas
-              key={activeSlug}
               photos={wallPhotos}
               label={heroTitle}
               srcFor={wallSrc}
               onOpen={openFromWall}
               entrance={wallEntrance}
+              onFirstScreen={(list) => setFirstShots((v) => v || list)}
               apiRef={wallRef}
             />
           </section>
@@ -495,16 +544,38 @@ export default function Portfolio() {
           </ul>
         )}
 
+        {/* ---------- Photo row (every category; All mixes them) ----------
+            Its space is kept from the start (no layout shift); the row itself
+            mounts once the intro has finished. */}
+        {loaded && wallPhotos.length > 0 && (
+          <div className="pr-slot">
+            {rowReady && (
+              <Suspense fallback={null}>
+                <PhotoRow
+                  photos={wallPhotos}
+                  label={heroTitle}
+                  srcFor={wallSrc}
+                  onOpen={openFromRow}
+                  apiRef={rowRef}
+                  reveal={!rowRevealed}
+                  onRevealed={() => setRowRevealed(true)}
+                />
+              </Suspense>
+            )}
+          </div>
+        )}
+
         {/* ---------- Call to action ---------- */}
         <section className="pf-cta" aria-labelledby="pf-cta-head">
-          <h2 id="pf-cta-head" className="xoon-heading">Like what you see?</h2>
-          <Link to="/packages" className="xoon-btn">Book a Session</Link>
+          <LineReveal as="h2" id="pf-cta-head" className="xoon-heading">Like what you see?</LineReveal>
+          <Button to="/packages">Book a Session</Button>
         </section>
       </main>
 
       <SiteFooter />
       </div>
 
+      <Suspense fallback={null}>
       {lightboxIndex != null && lightboxItems.length > 0 && (
         <Lightbox
           items={lightboxItems}
@@ -519,17 +590,19 @@ export default function Portfolio() {
           items={wallZoom.items}
           startIndex={wallZoom.index}
           zoom={wallZoom.zoom}
-          getReturnRect={(i) => wallRef.current?.returnRectFor(i) || null}
-          onClose={() => { wallRef.current?.showAll(); setWallZoom(null) }}
+          getReturnRect={(i) => (wallZoom.from === 'row' ? rowRef : wallRef).current?.returnRectFor(i) || null}
+          onClose={() => { if (wallZoom.from === 'wall') wallRef.current?.showAll(); setWallZoom(null) }}
         />
       )}
+      </Suspense>
 
       {introPlaying && (
         <ShowcaseIntro
           title="Portfolio"
           images={introImages}
           variant={introVariant}
-          ready={loaded}
+          ready={introReady}
+          progress={() => Math.min(heroLoaded.current ? 1 : 0, showcase ? wallRef.current?.firstScreenProgress?.() ?? 0 : 1)}
           onReveal={handleReveal}
           onDone={handleIntroDone}
         />

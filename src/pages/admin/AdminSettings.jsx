@@ -10,6 +10,7 @@ import * as slotsService from '../../services/slotsService.js'
 import * as notificationsService from '../../services/notificationsService.js'
 import * as portfolioService from '../../services/portfolioService.js'
 import * as demoTour from '../../services/demoTour.js'
+import Button from '../../components/ui/Button.jsx'
 
 function formatDateTime(iso) {
   if (!iso) return 'Not available'
@@ -144,10 +145,10 @@ function StudioProfileCard({ onSaved, confirm }) {
         {error && <p className="form-error" role="alert">{error}</p>}
 
         <div className="settings-form-actions">
-          <button type="button" className="btn btn-secondary" onClick={handleRevert}>Revert to defaults</button>
-          <button type="submit" className="btn btn-primary" disabled={saving}>
+          <Button variant="secondary" onClick={handleRevert}>Revert to defaults</Button>
+          <Button type="submit" disabled={saving} loading={saving}>
             {saving ? 'Saving…' : 'Save profile'}
-          </button>
+          </Button>
         </div>
       </form>
     </section>
@@ -274,12 +275,12 @@ function AccountSecurityCard({ onSaved, confirm }) {
         {error && <p className="form-error" role="alert">{error}</p>}
 
         <div className="settings-form-actions">
-          <button type="button" className="btn btn-secondary" onClick={handleLogoutAll}>
+          <Button variant="secondary" onClick={handleLogoutAll}>
             Log out of this device
-          </button>
-          <button type="submit" className="btn btn-primary" disabled={saving}>
+          </Button>
+          <Button type="submit" disabled={saving} loading={saving}>
             {saving ? 'Saving…' : 'Update account'}
-          </button>
+          </Button>
         </div>
       </form>
     </section>
@@ -320,16 +321,14 @@ function DemoDataCard({ onDone, confirm }) {
         </p>
       </header>
       <div className="settings-form-actions">
-        <button
-          type="button"
-          className="btn btn-secondary"
+        <Button variant="secondary"
           onClick={() => { demoTour.setHidden(false); onDone('The checklist is back on the Dashboard.') }}
         >
           Show the demo checklist again
-        </button>
-        <button type="button" className="btn btn-danger" onClick={handleReset}>
+        </Button>
+        <Button tone="danger" onClick={handleReset}>
           Reset demo data
-        </button>
+        </Button>
       </div>
     </section>
   )

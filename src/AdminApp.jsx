@@ -10,6 +10,7 @@ import AdminPayments from './pages/admin/AdminPayments.jsx'
 import AdminNotifications from './pages/admin/AdminNotifications.jsx'
 import AdminPortfolio from './pages/admin/AdminPortfolio.jsx'
 import AdminSettings from './pages/admin/AdminSettings.jsx'
+import { ButtonArea } from './components/ui/buttonArea.js'
 
 // The admin area (/admin/*) — a demo: front-end only, data kept in the
 // browser. App.jsx loads this file only when an /admin URL is opened, so
@@ -25,7 +26,9 @@ export default function AdminApp() {
     return () => meta.remove()
   }, [])
 
+  // Buttons in the admin use the admin look (components/ui/Button.jsx).
   return (
+    <ButtonArea.Provider value="admin">
     <Routes>
       <Route path="/admin/login" element={<AdminLogin />} />
       <Route
@@ -48,5 +51,6 @@ export default function AdminApp() {
         <Route path="/admin/*" element={<Navigate to="/admin/dashboard" replace />} />
       </Route>
     </Routes>
+    </ButtonArea.Provider>
   )
 }

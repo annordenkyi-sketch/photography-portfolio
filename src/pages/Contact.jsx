@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
 import * as studioProfile from '../services/studioProfileService.js'
 import * as contactService from '../services/contactService.js'
 import { useStudioProfile } from '../hooks/useStudioProfile.js'
 import { contactContent as C, PLACEHOLDERS } from '../data/contactContent.js'
 import PublicNav from '../components/PublicNav.jsx'
+import Button from '../components/ui/Button.jsx'
 import camPhoto1920 from '../assets/contact/hero-camera-1920.webp'
 import camPhoto1280 from '../assets/contact/hero-camera-1280.webp'
 import camPhoto800 from '../assets/contact/hero-camera-800.webp'
@@ -345,9 +345,9 @@ export default function Contact() {
             <h1 id="ct-hero-title" className="ct-in" style={{ '--ct-delay': '250ms' }}>{C.hero.title}</h1>
           </div>
           <div className="ct-hero-cta">
-            <a href="#get-in-touch" className="xoon-btn ct-in" style={{ '--ct-delay': '450ms' }} onClick={goToForm}>
+            <Button href="#get-in-touch" className="ct-in" style={{ '--ct-delay': '450ms' }} onClick={goToForm}>
               {C.hero.cta}
-            </a>
+            </Button>
           </div>
         </section>
 
@@ -374,9 +374,9 @@ export default function Contact() {
 
             <div className="ct-more">
               <p className="ct-pkg ct-rv" style={{ '--ct-i': 3 }}>
-                <Link to="/packages" className="ct-pkg-link">
-                  {C.info.packageLink} <span aria-hidden="true">→</span>
-                </Link>
+                <Button to="/packages" variant="link" skin="ct-pkg-link">
+                  {C.info.packageLink}
+                </Button>
               </p>
             </div>
 
@@ -397,7 +397,7 @@ export default function Contact() {
                       {C.form.sentBody}
                       {realEmail ? <> from <strong>{realEmail}</strong></> : null}.
                     </p>
-                    <button type="button" className="ct-btn ct-send" onClick={sendAnother}>{C.form.sendAnother}</button>
+                    <Button skin="ct-btn ct-send" onClick={sendAnother}>{C.form.sendAnother}</Button>
                   </div>
                 ) : (
                   <>
@@ -441,9 +441,9 @@ export default function Contact() {
                         { required: true, wide: true })}
 
                       <div className="ct-form-foot">
-                        <button type="submit" className="ct-btn ct-send" disabled={status === 'submitting'}>
+                        <Button type="submit" skin="ct-btn ct-send" disabled={status === 'submitting'} loading={status === 'submitting'}>
                           {status === 'submitting' ? C.form.sending : C.form.send}
-                        </button>
+                        </Button>
                       </div>
                     </form>
                   </>

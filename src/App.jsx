@@ -1,11 +1,15 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
-import Home from './pages/Home.jsx'
-import Portfolio from './pages/Portfolio.jsx'
-import Packages from './pages/Packages.jsx'
-import Contact from './pages/Contact.jsx'
 import { usePageTransition } from './hooks/usePageTransition.js'
 import ThemeToast from './components/ThemeToast.jsx'
+import { loadHome, loadPortfolio, loadPackages, loadContact, prefetchPagesWhenIdle } from './routes.js'
+
+// Each public page is its own file (routes.js), so opening one page doesn't
+// download and run the code of all the others first.
+const Home = lazy(loadHome)
+const Portfolio = lazy(loadPortfolio)
+const Packages = lazy(loadPackages)
+const Contact = lazy(loadContact)
 
 // The admin area is loaded only when an /admin URL is opened.
 const AdminApp = lazy(() => import('./AdminApp.jsx'))
@@ -21,6 +25,8 @@ export default function App() {
   const location = useLocation()
   usePageTransition()
   const isAdmin = location.pathname.startsWith('/admin')
+  // Once the first page is up, the other pages load while the browser is idle.
+  useEffect(() => { if (!isAdmin) prefetchPagesWhenIdle() }, [isAdmin])
 
   // Routes mounted directly — no page-flip wrapper. Links into /portfolio
   // and /packages get a short fade (hooks/usePageTransition.js).
@@ -44,6 +50,7 @@ export default function App() {
   return (
     <>
     <ThemeToast />
+    <Suspense fallback={null}>
     <Routes>
       <Route path="/" element={<Navigate to="/home" replace />} />
       <Route path="/home" element={<Home />} />
@@ -54,6 +61,7 @@ export default function App() {
       {/* The old booking page: bookings now happen from Packages. */}
       <Route path="/book" element={<Navigate to="/packages" replace />} />
     </Routes>
+    </Suspense>
     </>
   )
 }

@@ -1,11 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { introSettings } from '../../data/portfolioShowcase.js'
+import Button from '../ui/Button.jsx'
 
 // Preloader intro for a showcase category (Portfolio → Wedding).
 //
 //   1. Dark screen with a thin progress line (no title, no numbers). The
-//      line follows the real loading
-//      of the first photos (never faster than SHOWCASE.intro.minCountMs).
+//      line follows the real loading of the photos the wall shows first
+//      (`progress`, up to 6), never faster than SHOWCASE.intro.minCountMs.
+//      On a fresh page load the same dark screen is already drawn by plain
+//      CSS in index.html (#boot-intro) before any JavaScript runs; this
+//      component takes over from it seamlessly. The page starts to show no
+//      sooner than SHOWCASE.intro.minTotalMs after that screen appeared.
 //   2. A few photos flash in one after another, stacked, each opening in a
 //      masked frame (clip-path).
 //   3. The screen lifts away upward (a curtain wipe) and `onReveal` fires so
@@ -14,8 +19,8 @@ import { introSettings } from '../../data/portfolioShowcase.js'
 //      removes this overlay.
 //
 // Only transform, opacity and clip-path animate (Web Animations API). It
-// never waits longer than the loading plus the sequence, and finishes after
-// SHOWCASE.intro.timeoutMs even if photos fail to load. "Skip" appears after
+// never waits for photos longer than SHOWCASE.intro.maxWaitMs, and finishes
+// after SHOWCASE.intro.timeoutMs even if photos fail to load. "Skip" appears after
 // a second (Escape skips too). Reduced motion: a short fade instead. While
 // it plays the rest of the page is inert, so keyboard focus can't slip
 // behind it; the page stays in the document for search engines throughout.
@@ -31,7 +36,15 @@ const FRAME_SPOTS = [
   { x: 7, y: -9 },
 ]
 
-export default function ShowcaseIntro({ title, images, ready = true, variant = 'full', onReveal, onDone }) {
+// When the plain-CSS intro screen (index.html) appeared, if it did: the
+// minimum time counts from there. Read once.
+function bootShownAt() {
+  const t = window.__bootIntroAt
+  window.__bootIntroAt = undefined
+  return typeof t === 'number' ? t : null
+}
+
+export default function ShowcaseIntro({ title, images, ready = true, variant = 'full', progress, onReveal, onDone }) {
   // 'full' (first visit in a page load) or 'short' (later visits).
   const S = introSettings(variant)
   const rootRef = useRef(null)
@@ -46,6 +59,10 @@ export default function ShowcaseIntro({ title, images, ready = true, variant = '
   const flashes = images.slice(0, S.flashCount)
   // Shared by the sequence and the hard time limit below.
   const mountedAt = useRef(performance.now())
+  // { at: when the intro screen appeared, boot: drawn by index.html on a
+  // fresh page load (times then count from the start of the page load) }
+  const [appeared] = useState(() => { const b = bootShownAt(); return { at: b ?? performance.now(), boot: b != null } })
+  const shownAt = appeared.at
   const liftingRef = useRef(false)
   const onRevealRef = useRef(onReveal)
   onRevealRef.current = onReveal
@@ -72,6 +89,8 @@ export default function ShowcaseIntro({ title, images, ready = true, variant = '
 
   // The rest of the page is inert until the intro has finished.
   useLayoutEffect(() => {
+    // Take over from the plain-CSS intro screen drawn before the JavaScript.
+    document.documentElement.classList.remove('boot-portfolio')
     const root = rootRef.current
     const siblings = root ? [...root.parentElement.children].filter((el) => el !== root && !el.inert) : []
     siblings.forEach((el) => { el.inert = true })
@@ -90,26 +109,30 @@ export default function ShowcaseIntro({ title, images, ready = true, variant = '
     let lifting = false
     let finished = false
 
-    // ---- Preload: the progress line follows only the photos that flash
-    // in the intro; the rest of the first batch loads in the background.
+    // ---- Wait for the photos the wall shows first (`progress`), which
+    // include the ones that flash here (same files, no extra downloads).
     // A photo the image server is slow to deliver can't hold the intro up:
     // after S.maxWaitMs (from appearing) it simply carries on.
     const list = images.slice(0, S.flashCount)
-    const background = images.slice(S.flashCount, S.preloadCount)
     let loaded = 0
-    let allLoaded = list.length === 0
-    const preload = ({ src }, counts) => {
+    let allLoaded = false
+    const preload = ({ src, srcset, sizes }) => {
       const img = new Image()
       img.decoding = 'async'
+      if (srcset) { img.sizes = sizes; img.srcset = srcset }
       img.src = src
-      if (!counts) return
-      const done = () => { loaded += 1; if (loaded >= list.length) allLoaded = true }
+      const done = () => { loaded += 1 }
       ;(img.decode ? img.decode() : Promise.resolve()).then(done, done)
     }
-    list.forEach((im) => preload(im, true))
-    background.forEach((im) => preload(im, false))
-    const sinceMount = performance.now() - mountedAt.current
-    timers.push(window.setTimeout(() => { allLoaded = true }, Math.max(0, S.maxWaitMs - sinceMount)))
+    list.forEach((im) => preload(im))
+    // Stop waiting for photos: S.maxWaitMs after this intro appeared, and on
+    // a fresh page load no later than S.maxWaitFromLoadMs after the page
+    // started loading (so the curtain lifts by about 4 s even on a slow
+    // phone; photos still on their way show over their blurred previews).
+    const waitUntil = appeared.boot
+      ? Math.min(mountedAt.current + S.maxWaitMs, Math.max(S.maxWaitFromLoadMs, mountedAt.current + 300))
+      : mountedAt.current + S.maxWaitMs
+    timers.push(window.setTimeout(() => { allLoaded = true }, Math.max(0, waitUntil - performance.now())))
 
     const finish = () => {
       if (finished) return
@@ -170,20 +193,27 @@ export default function ShowcaseIntro({ title, images, ready = true, variant = '
     }
 
     // ---- 1. Counter follows the real loading ----
-    // Even when the photos are already cached, the whole intro lasts at
-    // least S.minTotalMs: the counter phase stretches to make up the rest.
+    // Even when the photos are already cached, the page starts to show no
+    // sooner than S.minTotalMs after the intro screen appeared: the counter
+    // phase stretches to make up the rest (the curtain lift comes after).
     const flashCount = frameRefs.current.filter(Boolean).length
     const flashTotal = flashCount ? (flashCount - 1) * S.flashStepMs + S.flashRevealMs : 0
     const minCount = reduced
       ? S.reducedCountMs
-      : Math.max(S.minCountMs, S.minTotalMs - flashTotal - S.liftMs)
+      : Math.max(S.minCountMs, S.minTotalMs - flashTotal - (performance.now() - shownAt))
     const start = performance.now()
     let shown = 0
+    let last = start
     const tick = (now) => {
       const elapsed = now - start
-      const real = allLoaded ? 1 : (list.length ? loaded / list.length : 1)
+      // Time-based easing (not per frame), so the line keeps pace on a slow
+      // phone that draws few frames.
+      const step = 1 - Math.exp(-(now - last) / 70)
+      last = now
+      const critical = progress ? progress() : 1
+      const real = allLoaded ? 1 : Math.min(list.length ? loaded / list.length : 1, critical)
       const goal = Math.min(real, elapsed / minCount) * 100
-      shown += (goal - shown) * 0.25
+      shown += (goal - shown) * step
       if (goal - shown < 1) shown = goal
       if (lineRef.current && !reduced) lineRef.current.style.transform = `scaleX(${(shown / 100).toFixed(4)})`
       if (shown >= 100 && elapsed >= minCount) {
@@ -233,7 +263,7 @@ export default function ShowcaseIntro({ title, images, ready = true, variant = '
                 className="si-frame"
                 style={{ '--si-x': `${spot.x}%`, '--si-y': `${spot.y}%`, zIndex: i + 1 }}
               >
-                <img src={img.src} alt="" decoding="async" />
+                <img src={img.src} srcSet={img.srcset || undefined} sizes={img.sizes || undefined} alt="" decoding="async" />
               </div>
             )
           })}
@@ -242,14 +272,14 @@ export default function ShowcaseIntro({ title, images, ready = true, variant = '
         <div className="si-line" aria-hidden="true"><span ref={lineRef} /></div>
       </div>
 
-      <button
-        type="button"
-        className={`si-skip${showSkip ? ' is-shown' : ''}`}
+      <Button
+        skin="si-skip"
+        className={showSkip ? 'is-shown' : ''}
         onClick={() => skipRef.current()}
         tabIndex={showSkip ? 0 : -1}
       >
         Skip intro
-      </button>
+      </Button>
     </section>
   )
 }

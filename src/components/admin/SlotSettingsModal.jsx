@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import AdminModal from './AdminModal.jsx'
 import * as slotsService from '../../services/slotsService.js'
+import Button from '../ui/Button.jsx'
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
@@ -73,8 +74,8 @@ export default function SlotSettingsModal({ onClose, onChanged }) {
           </section>
 
           <div className="admin-modal-actions">
-            <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn btn-primary">Save settings</button>
+            <Button variant="secondary" onClick={onClose}>Cancel</Button>
+            <Button type="submit">Save settings</Button>
           </div>
         </form>
       </div>

@@ -4,6 +4,7 @@ import * as notificationsService from '../../services/notificationsService.js'
 import NotificationItem from '../../components/admin/NotificationItem.jsx'
 import { useDemoData } from '../../services/demoStorage.js'
 import { startOfDay } from '../../utils/adminFormat.js'
+import Button from '../../components/ui/Button.jsx'
 
 const FILTERS = [
   { key: 'all', label: 'All' },
@@ -75,14 +76,12 @@ export default function AdminNotifications() {
           </p>
         </div>
         <div className="admin-page-heading-actions">
-          <button
-            type="button"
-            className="btn btn-secondary"
+          <Button variant="secondary"
             onClick={handleMarkAllRead}
             disabled={unreadCount === 0}
           >
             Mark all as read
-          </button>
+          </Button>
         </div>
       </header>
 

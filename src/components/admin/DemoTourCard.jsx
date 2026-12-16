@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import * as demoTour from '../../services/demoTour.js'
 import { useDemoData } from '../../services/demoStorage.js'
+import Button from '../ui/Button.jsx'
 
 // "Try the demo" checklist on the Dashboard: a few things a visitor can do
 // on their own, each ticking itself off when done. Hidden with "Hide"
@@ -29,9 +30,9 @@ export default function DemoTourCard() {
             {allDone ? 'All done — that’s the tour.' : `${doneCount} of ${demoTour.STEPS.length} done`}
           </p>
         </div>
-        <button type="button" className="demo-tour-hide" onClick={() => demoTour.setHidden(true)}>
+        <Button skin="demo-tour-hide" variant="link" onClick={() => demoTour.setHidden(true)}>
           Hide
-        </button>
+        </Button>
       </header>
       <ul className="demo-tour-list">
         {demoTour.STEPS.map((step) => {

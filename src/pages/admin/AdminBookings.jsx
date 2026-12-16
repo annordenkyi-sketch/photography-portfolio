@@ -8,6 +8,7 @@ import BookingDetailModal from '../../components/admin/BookingDetailModal.jsx'
 import AddBookingModal from '../../components/admin/AddBookingModal.jsx'
 import useToast from '../../components/admin/useToast.jsx'
 import { fromIsoDate } from '../../utils/adminFormat.js'
+import Button from '../../components/ui/Button.jsx'
 
 const DEFAULT_FILTER = {
   status: 'all',
@@ -108,9 +109,9 @@ export default function AdminBookings() {
             {filtered.length !== bookings.length ? ` (${bookings.length} total)` : ''}
           </p>
         </div>
-        <button type="button" className="btn btn-primary" onClick={() => setShowAdd(true)}>
+        <Button onClick={() => setShowAdd(true)}>
           + Add booking
-        </button>
+        </Button>
       </header>
 
       <section className="admin-filters" aria-label="Filter bookings">
@@ -156,9 +157,9 @@ export default function AdminBookings() {
             onChange={handleChange}
           />
         </div>
-        <button type="button" className="admin-filter-reset" onClick={resetFilters}>
+        <Button skin="admin-filter-reset" variant="link" onClick={resetFilters}>
           Clear
-        </button>
+        </Button>
       </section>
 
       {filtered.length === 0 ? (
@@ -239,25 +240,21 @@ export default function AdminBookings() {
 
           {totalPages > 1 && (
             <nav className="admin-pagination" aria-label="Bookings pagination">
-              <button
-                type="button"
-                className="admin-pagination-btn"
+              <Button skin="admin-pagination-btn" variant="secondary" back
                 onClick={() => setPage(Math.max(1, currentPage - 1))}
                 disabled={currentPage === 1}
               >
-                ← Previous
-              </button>
+                Previous
+              </Button>
               <span className="admin-pagination-info">
                 Page {currentPage} of {totalPages}
               </span>
-              <button
-                type="button"
-                className="admin-pagination-btn"
+              <Button skin="admin-pagination-btn" variant="secondary"
                 onClick={() => setPage(Math.min(totalPages, currentPage + 1))}
                 disabled={currentPage === totalPages}
               >
-                Next →
-              </button>
+                Next
+              </Button>
             </nav>
           )}
         </>

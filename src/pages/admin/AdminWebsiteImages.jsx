@@ -3,6 +3,7 @@ import * as portfolio from '../../services/portfolioService.js'
 import { ALLOWED_TYPES, validateFile } from '../../utils/imageProcessing.js'
 import useToast from '../../components/admin/useToast.jsx'
 import useConfirm from '../../components/admin/useConfirm.jsx'
+import Button from '../../components/ui/Button.jsx'
 
 export default function AdminWebsiteImages() {
   const [currentUrls, setCurrentUrls] = useState({})
@@ -150,17 +151,17 @@ function SlotRow({ slot, currentUrl, customized, preview, error, busy, onFile, o
         <div className="site-image-slot-actions">
           {preview ? (
             <>
-              <button type="button" className="btn btn-secondary" onClick={onCancel} disabled={busy}>Cancel</button>
-              <button type="button" className="btn btn-primary" onClick={onSave} disabled={busy}>
+              <Button variant="secondary" onClick={onCancel} disabled={busy}>Cancel</Button>
+              <Button onClick={onSave} disabled={busy} loading={busy}>
                 {busy ? 'Saving…' : 'Save new image'}
-              </button>
+              </Button>
             </>
           ) : (
             <>
               {customized && (
-                <button type="button" className="btn btn-secondary" onClick={onRestore}>Restore original</button>
+                <Button variant="secondary" onClick={onRestore}>Restore original</Button>
               )}
-              <button type="button" className="btn btn-primary" onClick={() => inputRef.current?.click()}>Replace image</button>
+              <Button onClick={() => inputRef.current?.click()}>Replace image</Button>
             </>
           )}
         </div>

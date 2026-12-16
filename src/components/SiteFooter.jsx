@@ -5,6 +5,7 @@ import { useStudioProfile } from '../hooks/useStudioProfile.js'
 import { realContact } from '../services/studioProfileService.js'
 import { listPublicPhotos, resolveThumbUrl } from '../services/portfolioService.js'
 import ThemeToggle from './ThemeToggle.jsx'
+import Button from './ui/Button.jsx'
 import './SiteFooter.css'
 
 // The one footer for the whole product: a frosted-glass panel over a
@@ -86,7 +87,7 @@ function PublicContent({ profile, studioName }) {
             <span>{studioName}</span>
           </Link>
           <p className="sf-brand-line">{homeContent.hero.eyebrow}</p>
-          <Link to="/packages" className="sf-book">Book now <span aria-hidden="true">→</span></Link>
+          <Button to="/packages" skin="sf-book">Book now</Button>
         </div>
 
         <nav className="sf-col sf-links" aria-label="Footer" style={{ '--i': 1 }}>

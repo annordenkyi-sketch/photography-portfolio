@@ -5,6 +5,7 @@ import * as portfolio from '../services/portfolioService.js'
 import BookingModal from '../components/BookingModal.jsx'
 import PublicNav from '../components/PublicNav.jsx'
 import SiteFooter from '../components/SiteFooter.jsx'
+import Button from '../components/ui/Button.jsx'
 
 // /packages — layout after the reference: big centred heading + intro →
 // ruled section heading → one split row per package (photo on one side,
@@ -306,17 +307,15 @@ function PackageRow({ pkg, photos, flip, onBook }) {
           <p className="pk-deposit">
             {pkg.depositPercent ? `${pkg.depositPercent}% deposit (${pkg.deposit}) to confirm your date` : `Deposit ${pkg.deposit} to confirm your date`}
           </p>
-          <button
+          <Button
             ref={buttonRef}
-            type="button"
-            className="pk-book"
+            skin="pk-book"
             onClick={open}
             aria-haspopup="dialog"
             aria-label={`Book the ${pkg.name} package`}
           >
             <span className="pk-book-label">Book this package</span>
-            <span className="pk-book-arrow" aria-hidden="true">→</span>
-          </button>
+          </Button>
         </div>
       </article>
     </li>

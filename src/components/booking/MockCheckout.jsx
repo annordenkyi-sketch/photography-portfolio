@@ -5,6 +5,7 @@ import {
   validateCard, validateMomo, normaliseGhanaPhone,
 } from '../../services/mockGateway.js'
 import { formatCedis } from '../../data/packages.js'
+import Button from '../ui/Button.jsx'
 
 // Step 3: a Paystack/Hubtel-style checkout — DEMO ONLY, nothing is charged.
 // The payment itself goes through paymentsService.initiateDeposit(), the one
@@ -137,8 +138,8 @@ export default function MockCheckout({ booking, amount, onProcessingChange, onPa
             <p className="bkx-error-title">Payment failed</p>
             <p>{FAIL_TEXT[reason] || FAIL_TEXT.invalid}</p>
             <div className="bkx-error-actions">
-              <button type="button" className="bk2-confirm bk-press" onClick={tryAgain}>Try again</button>
-              <button type="button" className="bkx-secondary bk-press" onClick={onPayLater}>Pay later</button>
+              <Button onClick={tryAgain}>Try again</Button>
+              <Button variant="secondary" onClick={onPayLater}>Pay later</Button>
             </div>
           </div>
         )}
@@ -273,8 +274,8 @@ export default function MockCheckout({ booking, amount, onProcessingChange, onPa
       </form>
       {status !== 'failed' && (
         <footer className="bk2-foot bkx-foot">
-          <button type="button" className="bkx-text-btn" onClick={onBack}>Back</button>
-          <button type="submit" form="bkx-pay-form" className="bk2-confirm bk-press">Pay {formatCedis(amount)}</button>
+          <Button variant="ghost" back onClick={onBack}>Back</Button>
+          <Button type="submit" form="bkx-pay-form">Pay {formatCedis(amount)}</Button>
         </footer>
       )}
     </>

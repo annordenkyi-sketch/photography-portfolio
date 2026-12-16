@@ -9,11 +9,18 @@
     <!-- All site photos come from Unsplash's CDN: open the connection early. -->
     <link rel="preconnect" href="https://images.unsplash.com" />
     <!-- Fonts: Manrope (public pages) and Inter (fallback for Aptos, which
-         Windows / Office already provide). -->
+         Windows / Office already provide). Loaded without holding up the
+         first paint: text shows in the fallback font for a moment, then
+         swaps (display=swap). -->
     <link
-      rel="stylesheet"
+      rel="preload"
+      as="style"
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@200;400;500;600;700;800&display=swap"
+      onload="this.onload=null;this.rel='stylesheet'"
     />
+    <noscript>
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@200;400;500;600;700;800&display=swap" />
+    </noscript>
     <!-- Light / dark: browser UI colour, updated by the script below and by
          src/theme/theme.js when the visitor switches. -->
     <meta name="theme-color" content="#F4F2EE" />
@@ -22,8 +29,39 @@
          vite.config.js from src/theme/themeSchedule.js (one source). -->
     <!-- THEME_BOOT -->
     <title>Perry Studios</title>
+    <!-- Portfolio: the intro's dark screen is drawn by this plain CSS from
+         the very first paint, before any JavaScript has loaded; the real
+         intro (src/components/showcase/ShowcaseIntro.jsx) takes over from it
+         seamlessly. Only on /portfolio addresses. -->
+    <style>
+      #boot-intro { display: none; }
+      .boot-portfolio #boot-intro {
+        display: block; position: fixed; inset: 0; z-index: 10000;
+        background: var(--photo-stage, #0E0E12);
+        --g: var(--xoon-gutter, clamp(1.25rem, 4vw, 3rem));
+      }
+      .boot-portfolio #boot-intro p {
+        position: absolute; top: clamp(1.4rem, 4vw, 2.4rem); left: var(--g); margin: 0;
+        color: var(--on-photo-muted, rgba(255, 255, 255, 0.82));
+        font: 600 0.72rem/1.2 Manrope, Inter, system-ui, -apple-system, sans-serif;
+        letter-spacing: 0.26em; text-transform: uppercase;
+      }
+      .boot-portfolio #boot-intro span {
+        position: absolute; left: var(--g); right: var(--g); bottom: var(--g); height: 1px;
+        background: var(--on-photo-fill-hover, rgba(255, 255, 255, 0.2));
+      }
+    </style>
+    <script>
+      if (/^\/portfolio(\/|$)/.test(location.pathname)) {
+        document.documentElement.classList.add('boot-portfolio')
+        window.__bootIntroAt = performance.now()
+        // Safety: never cover the page for long if the page code fails.
+        setTimeout(function () { document.documentElement.classList.remove('boot-portfolio') }, 12000)
+      }
+    </script>
   </head>
   <body>
+    <div id="boot-intro" aria-hidden="true"><p>Portfolio</p><span></span></div>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

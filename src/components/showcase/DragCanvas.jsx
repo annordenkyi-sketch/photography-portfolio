@@ -1,5 +1,7 @@
 import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import { SHOWCASE } from '../../data/portfolioShowcase.js'
+import { revealPhoto, staggerDelay, whenLoaded } from './clipReveal.js'
+import { setWallMoving } from './wallMotion.js'
 
 // Endless, draggable photo wall (Portfolio showcase mode).
 //
@@ -60,7 +62,6 @@ const SLOTS = [
   { x: 1140, y: 740, w: 320, h: 400 },
 ]
 const SRC_WIDTHS = [320, 480, 720, 960]
-const EASE_OUT = 'cubic-bezier(0.22, 1, 0.36, 1)'
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
 
@@ -96,7 +97,13 @@ function photoAt(lat, bx, by, i) {
   return lat.order[mod(gx + lat.b * gy, lat.n)]
 }
 
-export default function DragCanvas({ photos, label, srcFor, onOpen, entrance = 'stagger', apiRef }) {
+export default function DragCanvas({ photos, label, srcFor, onOpen, entrance = 'stagger', apiRef, onFirstScreen }) {
+  const onFirstScreenRef = useRef(onFirstScreen)
+  onFirstScreenRef.current = onFirstScreen
+  // Under the intro the off-screen photos wait until the first-screen ones
+  // have arrived, so they don't share the connection with them.
+  const waitingRef = useRef(entrance === 'wait')
+  useEffect(() => { waitingRef.current = entrance === 'wait' }, [entrance])
   const hintId = useId()
   // Reduced motion: no tilt or depth scaling, and a short glide.
   const [D] = useState(() => {
@@ -194,6 +201,8 @@ export default function DragCanvas({ photos, label, srcFor, onOpen, entrance = '
       // Still being dragged or thrown fast: wait, so decoding photos off
       // screen doesn't cost frames; tiles that come into view load at once.
       if (m.dragging || Math.abs(m.vx) + Math.abs(m.vy) > 4) { queueIdle(); return }
+      const crit = m.critical || []
+      if (waitingRef.current && crit.some((t) => !t.frame.classList.contains('is-loaded') && !t.frame.classList.contains('is-failed'))) { queueIdle(); return }
       for (const t of poolRef.current) {
         if (t.key && t.pending) { const c = t.pending; t.pending = null; loadPhoto(t, c, 'low') }
       }
@@ -333,15 +342,18 @@ export default function DragCanvas({ photos, label, srcFor, onOpen, entrance = '
     } else {
       m.running = false
       m.last = 0
+      setWallMoving(false)
     }
   }
   const kick = () => {
     if (m.running || document.hidden || m.offscreen) return
     m.running = true
+    setWallMoving(true)
     m.raf = requestAnimationFrame(loop)
   }
   const stop = () => {
     cancelAnimationFrame(m.raf)
+    setWallMoving(false)
     m.running = false
     m.last = 0
   }
@@ -392,6 +404,20 @@ export default function DragCanvas({ photos, label, srcFor, onOpen, entrance = '
       apply()
     }
     measure()
+    // The first photos on screen (nearest the centre first, up to 6): the
+    // Portfolio intro waits for these (and flashes some of them), so the
+    // intro and the wall share the same downloads.
+    if (m.geo) {
+      const g = m.geo
+      m.critical = poolRef.current
+        .filter((t) => t.key && t.img.dataset.want)
+        .map((t) => ({ t, sx: m.ox + t.cx, sy: m.oy + t.cy }))
+        .filter(({ sx, sy }) => sx >= 0 && sx <= g.vw && sy >= 0 && sy <= g.vh)
+        .sort((a, b) => Math.hypot(a.sx - g.vw / 2, a.sy - g.vh / 2) - Math.hypot(b.sx - g.vw / 2, b.sy - g.vh / 2))
+        .slice(0, 6)
+        .map(({ t }) => t)
+      onFirstScreenRef.current?.(m.critical.map((t) => ({ src: t.img.getAttribute('src'), srcset: t.img.getAttribute('srcset') || '', sizes: t.img.getAttribute('sizes') || '' })))
+    }
     const ro = new ResizeObserver(() => { measure() })
     ro.observe(wrap)
 
@@ -417,19 +443,29 @@ export default function DragCanvas({ photos, label, srcFor, onOpen, entrance = '
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // The photo list changed (e.g. Admin edits): hand every slot again.
+  // The photo list changed (another category, or Admin edits): the same
+  // wall stays mounted (no rebuild, so switching is instant): it goes back
+  // to the centre, every slot gets its new photo (already-loaded photos come
+  // straight from the cache) and the wall cross-fades in.
   const firstPhotos = useRef(true)
   useEffect(() => {
     if (firstPhotos.current) { firstPhotos.current = false; return }
+    ratiosRef.current.clear()
+    m.vx = 0; m.vy = 0; m.tvx = 0; m.tvy = 0
+    if (m.geo) { m.ox = m.geo.vw / 2 - m.geo.W / 2; m.oy = m.geo.vh / 2 - m.geo.H / 2 }
     for (const t of poolRef.current) { release(t); delete t.img.dataset.want }
     m.assigned.clear()
     apply()
+    if (!D.reduced) wrapRef.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: SHOWCASE.switchFadeMs, easing: 'ease-out' })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [photos])
 
   // ---- First appearance ----
-  // 'stagger': tiles come in from the centre outwards; 'fade': a quick
-  // cross-fade (changing category); 'wait': hidden under the intro.
+  // 'stagger': the photos on the first screen are uncovered by a clip reveal
+  // (clipReveal.js; timing in SHOWCASE.reveal), from the centre outwards,
+  // each once its image has loaded, over its blurred preview. Tiles that are
+  // recycled while dragging never replay it. 'fade': a quick cross-fade
+  // (changing category); 'wait': hidden under the intro.
   const entered = useRef(false)
   useLayoutEffect(() => {
     if (entrance === 'wait' || entered.current) return
@@ -441,18 +477,28 @@ export default function DragCanvas({ photos, label, srcFor, onOpen, entrance = '
     }
     const g = m.geo
     if (!g) return
-    const maxD = Math.hypot(g.vw / 2, g.vh / 2)
+    const first = []
     for (const t of poolRef.current) {
       if (!t.key) continue
       const sx = m.ox + t.cx
       const sy = m.oy + t.cy
-      if (sx < 0 || sx > g.vw || sy < 0 || sy > g.vh) continue
-      const d = Math.min(1, Math.hypot(sx - g.vw / 2, sy - g.vh / 2) / maxD)
-      t.frame.animate(
-        [{ opacity: 0, transform: 'translate3d(0, 28px, 0) scale(0.86)' }, { opacity: 1, transform: 'none' }],
-        { duration: 800, delay: Math.round(d * 8) * D.entranceStepMs, easing: EASE_OUT, fill: 'backwards' },
-      )
+      if (sx < -t.w / 2 || sx > g.vw + t.w / 2 || sy < -t.h / 2 || sy > g.vh + t.h / 2) continue
+      first.push({ t, d: Math.hypot(sx - g.vw / 2, sy - g.vh / 2) })
     }
+    first.sort((a, b) => a.d - b.d)
+    const t0 = performance.now()
+    first.forEach(({ t }, k) => {
+      const key = t.key
+      t.frame.classList.add('is-revealing')
+      whenLoaded(t.img, () => {
+        // Recycled for another photo before it loaded: no reveal.
+        if (t.key !== key) { t.frame.classList.remove('is-revealing'); return }
+        const a = revealPhoto(t.img, Math.max(0, t0 + staggerDelay(k) - performance.now()))
+        const done = () => t.frame.classList.remove('is-revealing')
+        if (a) a.finished.then(done, done)
+        else done()
+      })
+    })
   }, [entrance, D, m])
 
   // ---- For the lightbox: where a photo sits on the wall ----
@@ -481,6 +527,12 @@ export default function DragCanvas({ photos, label, srcFor, onOpen, entrance = '
       return t.frame.getBoundingClientRect()
     },
     ratioFor: (photo) => ratiosRef.current.get(photo) || null,
+    // Share of the first-screen photos (above) that have loaded, 0–1.
+    firstScreenProgress() {
+      const list = m.critical || []
+      if (!list.length) return 1
+      return list.filter((t) => t.frame.classList.contains('is-loaded') || t.frame.classList.contains('is-failed')).length / list.length
+    },
     showAll() {
       for (const t of poolRef.current) t.frame.style.opacity = ''
     },

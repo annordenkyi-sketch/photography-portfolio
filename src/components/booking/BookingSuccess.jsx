@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { formatCedis, depositFor } from '../../data/packages.js'
 import { openReceipt } from './receipt.js'
+import Button from '../ui/Button.jsx'
 
 // Step 4: the deposit is paid (with a reference and a receipt), or the
 // visitor chose "Pay later" (the booking is held as pending, unpaid).
@@ -35,15 +36,14 @@ export default function BookingSuccess({ booking, payment, pkg, slotLabel, studi
         </dl>
         <div className="bkx-done-actions">
           {payment && (
-            <button
-              type="button"
-              className="bkx-secondary bk-press"
+            <Button
+              variant="secondary"
               onClick={() => openReceipt({ booking, payment, pkgName: pkg.name, slotLabel, studio })}
             >
               Download receipt
-            </button>
+            </Button>
           )}
-          <button type="button" className="bk2-confirm bk-press" onClick={onClose}>Back to site</button>
+          <Button back onClick={onClose}>Back to site</Button>
         </div>
       </div>
     </div>

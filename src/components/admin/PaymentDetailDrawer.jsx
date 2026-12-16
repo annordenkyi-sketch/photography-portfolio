@@ -8,6 +8,7 @@ import * as bookingsService from '../../services/bookingsService.js'
 import * as paymentsService from '../../services/paymentsService.js'
 import { useDemoData } from '../../services/demoStorage.js'
 import { formatCedis, METHOD_LABEL, fromIsoDate } from '../../utils/adminFormat.js'
+import Button from '../ui/Button.jsx'
 
 // Payment timestamps are full ISO times; shoot dates are 'YYYY-MM-DD'.
 function formatDateTime(iso) {
@@ -165,27 +166,27 @@ export default function PaymentDetailDrawer({ paymentId, onClose }) {
             />
             <p className="muted">The balance on the booking goes back up by {formatCedis(payment.amount)}.</p>
             <div className="payment-drawer-refund-actions">
-              <button type="button" className="btn btn-secondary" onClick={() => { setRefunding(false); setRefundReason('') }}>
+              <Button variant="secondary" back onClick={() => { setRefunding(false); setRefundReason('') }}>
                 Back
-              </button>
-              <button type="submit" className="btn btn-danger" disabled={!refundReason.trim()}>
+              </Button>
+              <Button tone="danger" type="submit" disabled={!refundReason.trim()}>
                 Refund {formatCedis(payment.amount)}
-              </button>
+              </Button>
             </div>
           </form>
         ) : (
           <footer className="payment-drawer-footer">
             {!refunded && !failed && (
-              <button type="button" className="pd-refund-link" ref={refundLinkRef} onClick={() => setRefunding(true)}>
+              <Button skin="pd-refund-link" variant="link" ref={refundLinkRef} onClick={() => setRefunding(true)}>
                 Refund
-              </button>
+              </Button>
             )}
             {failed ? (
-              <button type="button" className="btn btn-secondary" ref={receiptBtnRef} onClick={onClose}>Close</button>
+              <Button variant="secondary" ref={receiptBtnRef} onClick={onClose}>Close</Button>
             ) : (
-              <button type="button" className="btn btn-primary" ref={receiptBtnRef} onClick={() => setShowReceipt(true)}>
+              <Button ref={receiptBtnRef} onClick={() => setShowReceipt(true)}>
                 View receipt
-              </button>
+              </Button>
             )}
           </footer>
         )}

@@ -13,16 +13,22 @@ export function validateFile(file) {
   }
 }
 
+// Portfolio uploads: the full photo fits within 2000 px on its long edge
+// (quality 0.8) and a small thumbnail within 600 px (what the wall and the
+// photo row show; the full file is only read for the viewer). Callers may
+// pass `maxWidth` instead of `maxEdge` to limit the width only (website
+// image slots).
 export async function processImage(file, {
-  maxWidth = 1920,
-  thumbWidth = 480,
-  quality = 0.82,
+  maxEdge = 2000,
+  maxWidth,
+  thumbEdge = 600,
+  quality = 0.8,
   thumbQuality = 0.75,
 } = {}) {
   validateFile(file)
   const img = await loadImage(file)
-  const fullBlob = await resizeAndEncode(img, { maxWidth, quality })
-  const thumbBlob = await resizeAndEncode(img, { maxWidth: thumbWidth, quality: thumbQuality })
+  const fullBlob = await resizeAndEncode(img, maxWidth ? { maxWidth, quality } : { maxEdge, quality })
+  const thumbBlob = await resizeAndEncode(img, { maxEdge: thumbEdge, quality: thumbQuality })
   return { fullBlob, thumbBlob, naturalWidth: img.naturalWidth, naturalHeight: img.naturalHeight }
 }
 
@@ -36,8 +42,10 @@ function loadImage(file) {
   })
 }
 
-async function resizeAndEncode(img, { maxWidth, quality }) {
-  const scale = Math.min(1, maxWidth / img.naturalWidth)
+async function resizeAndEncode(img, { maxWidth, maxEdge, quality }) {
+  const scale = maxEdge
+    ? Math.min(1, maxEdge / Math.max(img.naturalWidth, img.naturalHeight))
+    : Math.min(1, maxWidth / img.naturalWidth)
   const w = Math.round(img.naturalWidth * scale)
   const h = Math.round(img.naturalHeight * scale)
   const canvas = document.createElement('canvas')

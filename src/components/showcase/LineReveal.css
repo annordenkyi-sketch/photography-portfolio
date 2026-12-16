@@ -1,0 +1,10 @@
+/* Heading line reveal (LineReveal.jsx). Each line is its own block so it
+   can be clipped; before its first reveal the line waits clipped. */
+.lr-line { display: block; }
+.lr.is-pending .lr-line { clip-path: inset(0 0 100% 0); }
+@media (prefers-reduced-motion: reduce) {
+  .lr.is-pending .lr-line { clip-path: none; opacity: 0; }
+}
+/* Before the lines are measured (just after the first paint) the words
+   wait hidden too, so the heading never shows unclipped for a moment. */
+.lr.is-pending .lr-word { opacity: 0; }
