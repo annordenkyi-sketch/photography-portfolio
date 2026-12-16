@@ -79,33 +79,6 @@
   .pr-viewport:not([data-dragging]) .pr-item:hover { transform: translate3d(0, -6px, 0) scale(1.03); z-index: 2; }
 }
 
-/* Prev / pause / next */
-.pr-controls {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.5rem;
-  margin: 0.75rem auto 0;
-  padding: 0 var(--xoon-gutter, 1.25rem);
-  max-width: 1200px;
-}
-.pr-ctrl {
-  display: inline-grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 1px solid var(--color-border-strong);
-  border-radius: 50%;
-  background: transparent;
-  color: var(--color-text);
-  cursor: pointer;
-}
-@media (hover: hover) and (pointer: fine) {
-  .pr-ctrl:hover { border-color: var(--color-accent-line); background: var(--color-accent-soft); }
-}
-.pr-ctrl:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
-.pr-ctrl[aria-pressed="true"] { border-color: var(--color-accent-line); color: var(--color-accent-text); }
-
 @media (prefers-reduced-motion: reduce) {
   .pr .pr-item { transition: none !important; }
   .pr-item:hover { transform: none !important; }

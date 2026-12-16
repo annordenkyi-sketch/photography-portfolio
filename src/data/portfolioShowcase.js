@@ -89,8 +89,6 @@ export const SHOWCASE = {
     friction: 0.94,       // glide kept per frame after a drag (higher = longer glide)
     maxSpeed: 60,         // cap on the throw speed (px per frame)
     tapSlop: 6,           // a press that moves less than this (px) is a tap (opens the photo)
-    arrowStep: 0.7,       // the arrow buttons move the row by this share of its width
-    arrowMs: 650,         // … over this long
     touchResumeMs: 1800,  // after a touch, the drift waits this long before it starts again
   },
 

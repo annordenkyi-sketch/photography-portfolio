@@ -8706,9 +8706,9 @@ html:has(.xoon-shell) { -webkit-tap-highlight-color: transparent; }
 /* Room for the photo row under the wall, kept from the start: the row
    (components/showcase/PhotoRow.jsx) mounts after the intro, without moving
    anything below it. Same sizes as SHOWCASE.row / PhotoRow.css. */
-.pr-slot { min-height: calc(clamp(1.5rem, 3vw, 2.5rem) + 280px + 20px + 0.75rem + 44px); }
+.pr-slot { min-height: calc(clamp(1.5rem, 3vw, 2.5rem) + 280px + 20px); }
 @media (max-width: 760px) {
-  .pr-slot { min-height: calc(clamp(1.5rem, 3vw, 2.5rem) + 200px + 20px + 0.75rem + 44px); }
+  .pr-slot { min-height: calc(clamp(1.5rem, 3vw, 2.5rem) + 200px + 20px); }
 }
 .si-eyebrow {
   position: absolute;

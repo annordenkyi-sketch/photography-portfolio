@@ -6,11 +6,11 @@ import './PhotoRow.css'
 
 // Film-strip row under the Portfolio wall (every category; All mixes them).
 // One row of photos at a fixed height, widths from each photo's shape. It
-// drifts slowly in an endless loop, and can be dragged / swiped (with a
-// glide), or moved with the arrow buttons. The drift pauses on hover, on
-// touch, while a photo has keyboard focus, off screen, in a hidden tab,
-// while the wall above is being dragged or gliding, and with the pause
-// button; with reduced motion it never drifts. Clicking a
+// drifts slowly in an endless loop and can be dragged / swiped (with a
+// glide). Keyboard: Tab moves through the photos (a focused photo is brought
+// into view). The drift pauses on hover, on touch, while a photo has
+// keyboard focus, off screen, in a hidden tab and while the wall above is
+// being dragged or gliding; with reduced motion it never drifts. Clicking a
 // photo opens the shared viewer at that photo.
 // The whole track moves with one transform; the loop only runs while
 // something is moving. Tuning: SHOWCASE.row / SHOWCASE.reveal in
@@ -74,7 +74,6 @@ function buildSequence(photos, minWidth, height, gap) {
   return seq
 }
 
-const easeOutCubic = (t) => 1 - (1 - t) ** 3
 
 export default function PhotoRow({ photos, label, srcFor, onOpen, apiRef, reveal = false, onRevealed }) {
   const S = SHOWCASE.row
@@ -83,7 +82,6 @@ export default function PhotoRow({ photos, label, srcFor, onOpen, apiRef, reveal
   const seq = useMemo(() => buildSequence(photos, vw * S.minFillScreens, height, S.gap), [photos, vw, height, S.minFillScreens, S.gap])
   const [reduced] = useState(reducedMotion)
   const driftOn = S.autoDrift && !reduced
-  const [paused, setPaused] = useState(false)
 
   const rootRef = useRef(null)
   const viewRef = useRef(null)
@@ -94,7 +92,7 @@ export default function PhotoRow({ photos, label, srcFor, onOpen, apiRef, reveal
   const m = useRef({
     x: 0, v: 0, seqW: 0, raf: 0, last: 0, running: false,
     down: false, dragging: false, pressX: 0, lastX: 0, lastT: 0, vel: 0, suppress: false,
-    hover: false, focus: false, touchUntil: 0, inView: false, paused: false, arrow: null,
+    hover: false, focus: false, touchUntil: 0, inView: false,
   }).current
 
   // ---- Moving ----
@@ -106,17 +104,13 @@ export default function PhotoRow({ photos, label, srcFor, onOpen, apiRef, reveal
     t.style.transform = `translate3d(${x.toFixed(2)}px, 0, 0)`
     t.__x = m.x // read by the checks
   }
-  const drifting = (now) => driftOn && !m.paused && !m.hover && !m.focus && !m.down && now >= m.touchUntil && !isWallMoving()
-  const busy = (now) => m.inView && !document.hidden && (m.arrow || m.dragging || Math.abs(m.v) > 0.05 || drifting(now))
+  const drifting = (now) => driftOn && !m.hover && !m.focus && !m.down && now >= m.touchUntil && !isWallMoving()
+  const busy = (now) => m.inView && !document.hidden && (m.dragging || Math.abs(m.v) > 0.05 || drifting(now))
   const loop = (now) => {
     const dt = m.last ? Math.min(now - m.last, 64) : 16.67
     m.last = now
     const f = dt / 16.67
-    if (m.arrow) {
-      const p = m.arrow.dur ? Math.min(1, (now - m.arrow.start) / m.arrow.dur) : 1
-      m.x = m.arrow.from + (m.arrow.to - m.arrow.from) * easeOutCubic(p)
-      if (p >= 1) m.arrow = null
-    } else if (!m.dragging) {
+    if (!m.dragging) {
       if (Math.abs(m.v) > 0.05) {
         m.x += m.v * f
         m.v *= S.friction ** f
@@ -169,7 +163,6 @@ export default function PhotoRow({ photos, label, srcFor, onOpen, apiRef, reveal
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { m.paused = paused; kick() }, [paused]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // The photos in view when the row first appears are uncovered one after
   // another, each once its image has loaded.
@@ -231,7 +224,6 @@ export default function PhotoRow({ photos, label, srcFor, onOpen, apiRef, reveal
     m.lastT = e.timeStamp
     m.vel = 0
     m.v = 0
-    m.arrow = null
     if (e.pointerType !== 'mouse') m.touchUntil = Infinity
   }
   const onPointerMove = (e) => {
@@ -264,15 +256,6 @@ export default function PhotoRow({ photos, label, srcFor, onOpen, apiRef, reveal
       m.touchUntil = performance.now() + S.touchResumeMs
       setTimeout(kick, S.touchResumeMs + 30)
     }
-    kick()
-  }
-
-  // ---- Arrows (keyboard users) ----
-  const go = (dir) => {
-    const w = (viewRef.current?.clientWidth || vw) * S.arrowStep
-    m.v = 0
-    m.arrow = { from: m.x, to: m.x - dir * w, start: performance.now(), dur: reduced ? 0 : S.arrowMs }
-    m.inView = true
     kick()
   }
 
@@ -382,29 +365,6 @@ export default function PhotoRow({ photos, label, srcFor, onOpen, apiRef, reveal
           {items(0)}
           {items(1)}
         </div>
-      </div>
-      <div className="pr-controls">
-        <button type="button" className="pr-ctrl pr-prev" onClick={() => go(-1)} aria-label="Previous photos">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
-        </button>
-        {driftOn && (
-          <button
-            type="button"
-            className="pr-ctrl pr-pause"
-            onClick={() => setPaused((v) => !v)}
-            aria-pressed={paused}
-            aria-label="Pause the moving photos"
-          >
-            {paused ? (
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" /></svg>
-            ) : (
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><rect x="6.5" y="5.5" width="3.6" height="13" rx="1" /><rect x="13.9" y="5.5" width="3.6" height="13" rx="1" /></svg>
-            )}
-          </button>
-        )}
-        <button type="button" className="pr-ctrl pr-next" onClick={() => go(1)} aria-label="Next photos">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
-        </button>
       </div>
     </section>
   )
